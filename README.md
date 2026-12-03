@@ -1,6 +1,6 @@
 # Cloud Infrastructure Explorer
 
-Cloud Infrastructure Explorer is a shared AWS inventory dashboard that helps teams browse multi-service resources by category, prioritize what they use most, hide distracting inventory, and review monthly spend trends—without modifying AWS infrastructure.
+Cloud Infrastructure Explorer is a shared AWS inventory dashboard that helps teams browse multi-service resources by category, prioritize what they use most, hide distracting inventory, and review monthly spend trends without modifying AWS infrastructure.
 
 The project is being developed by a four-person team for Columbia University's COMS W4152: Engineering Software-as-a-Service.
 
@@ -9,24 +9,21 @@ The project is being developed by a four-person team for Columbia University's C
 - **Live SaaS Deployment (Heroku):** https://cloud-infra-explorer-class-8dbdbc772bf8.herokuapp.com/
 - **GitHub Repository:** https://github.com/cloud-infra-layer/cloud-infra-explorer-class
 
-> **Note for Teaching Staff (Iteration 2):**
-> Evaluating this product does **NOT** require an AWS account or AWS credentials.
-> The Heroku deployment is a seeded demo (`Course demo` environment in PostgreSQL).
-> Browse category inventory, search/filter, pin/hide/restore, and review Cost Explorer
-> without signing in. **Refresh resources** is intentionally **disabled** on Heroku
-> for Iteration 2 (`ENABLE_MANUAL_SCANS` off) until live AWS refresh is productized
-> later. Automated RSpec and Cucumber suites still cover scan behavior with mocked
-> AWS responses when that flag is enabled in test.
+> **Evaluating the Deployed App (Demo Mode & Live AWS):**
+> Evaluating the product does **NOT** require an AWS account or AWS credentials.
+> Sign in with Google or GitHub OAuth to enter your workspace's seeded, read-only
+> `Sample Environment` in Demo Mode: browse category cards, inspect Cost Explorer
+> spend trends, and search or filter inventory. When you are ready to view live
+> infrastructure, open **Cloud Accounts** (`Connect Account`) to link an AWS
+> account via a read-only cross-account IAM role (`sts:AssumeRole` +
+> `ExternalId`). Automated RSpec, Minitest, Cucumber, and system suites cover all
+> workflows with stubbed/mocked AWS clients.
 
 ### What to try on Heroku
 
-1. Open the deployment link above.
-2. On **Overview**, review category cards and the Cost Explorer chart (try the time ranges).
-3. Open a category card or **Inventory**, then search and multi-select category filters.
-4. Pin, unpin, hide, and restore resources (shared team preferences; no login). Pinned rows sort first; hidden rows stay in the table for restore.
-
-Do not expect a working **Refresh resources** control on the live demo for this
-iteration. A stored demo environment is not proof of a connected AWS account.
+1. Open the deployment link above and sign in with **Google** or **GitHub**.
+2. In **Demo Mode** (`Sample Environment`), review **Overview** category cards and the **Cost Explorer** chart (try the time ranges), or open **Inventory** to search and filter across categories and regions.
+3. To inspect live AWS infrastructure, open **Cloud Accounts**, create a read-only IAM role in your AWS account using the displayed **Account ID**, **External ID**, and read-only policy, then submit the Role ARN to run an async multi-region and Cost Explorer scan.
 
 ## Project Overview
 
@@ -39,30 +36,26 @@ shared team view, not individual user accounts, and do not change resources in A
 
 | Capability | Current status |
 |---|---|
-| Browse multi-service inventory by category | Overview cards and a single Inventory listing for Compute, Storage, Database, and AI / ML (EC2, S3, RDS, Bedrock) |
-| Cost Explorer on Overview | Env-scoped monthly spend insights (MoM/YoY) and multi-service chart with time ranges |
-| Search by name, service, or AWS resource ID | Implemented with multi-select category chips |
-| Shared pin/unpin and hide/restore | Feature-flagged UI; pinned rows sort first; hide/restore without changing AWS |
-| Read-only discovery | Adapter covers EC2/S3/RDS/Bedrock; not required for Iteration 2 demo evaluation |
-| Persist scan results and scan history | ScanCoordinator and ResourceSync implemented, including partial/failure handling |
-| Manual refresh (Refresh resources) | Behind `ENABLE_MANUAL_SCANS`; **off on Heroku for Iteration 2**; covered by Cucumber/RSpec with mocked AWS |
+| OAuth login & workspaces | Google and GitHub OAuth (`User`, `UserIdentity`, `Workspace`) scoping accounts and shared curation |
+| Connect live AWS accounts | Cross-account `sts:AssumeRole` + `ExternalId` verification, automatic enabled-region discovery, and `"Sample Environment"` Demo Mode fallback |
+| Browse multi-service inventory by category | Account-wide Overview cards and `/resources` Inventory for Compute, Storage, Database, and AI / ML (EC2, S3, RDS, Bedrock) |
+| Cost Explorer on Overview | Account-scoped monthly spend insights (MoM/YoY) and multi-service chart with time ranges, synced via `CostSync` |
+| Search & filter inventory | Search by name/service/ID with multi-select category chips, region filter, visibility (`all`/`visible`/`hidden`), and pinned filters |
+| Shared pin/unpin and hide/restore | Feature-flagged UI; workspace-scoped; pinned rows sort first; hide/restore without changing AWS |
+| Async refresh & reconciliation | `ScansController` → `EnvironmentScanJob` (`Solid Queue`) → `ScanCoordinator` → `CloudProvider::Adapter` → `ResourceSync` / `CostSync` |
 
-**Team sandbox region:** `us-east-2` (US East, Ohio), where the team's AWS test sandbox is set up. The adapter scans the region supplied in `connection_context`; it is not restricted to the sandbox region.
+**Team sandbox region:** `us-east-2` (US East, Ohio), where the team's AWS test sandbox is permitted by SCP. After verifying a connected IAM role via STS (`AWS_REGION` / `us-east-1`), the adapter discovers enabled AWS regions via `ec2:DescribeRegions`, scans regional services concurrently across them (tolerating region-scoped SCP denials when a service succeeds in at least one region), and runs account-wide `s3:ListAllMyBuckets` against an accessible region.
 
 The application uses a Ruby on Rails monolith with PostgreSQL. Views read
 PostgreSQL rather than calling AWS directly. When `ENABLE_MANUAL_SCANS` is on,
 manual refresh follows:
 
-`ScansController → ScanCoordinator → CloudProvider::Adapter → ResourceSync → PostgreSQL`
+`ScansController → EnvironmentScanJob (Solid Queue) → ScanCoordinator → CloudProvider::Adapter → ResourceSync / CostSync → PostgreSQL`
 
-ScanCoordinator creates a running Scan, requests discovery, passes successful
-service results to ResourceSync, and persists status, counts, timestamps, and
-safe errors. ResourceSync updates existing resources in place, preserving
-database IDs and personalization. Failed services and resources absent from a
-scan do not delete stored inventory.
+ScansController creates a running Scan and enqueues `EnvironmentScanJob` (while preventing duplicate concurrent refreshes). ScanCoordinator assumes the workspace's target IAM role, requests account-wide discovery, passes successful service results to ResourceSync, syncs monthly Cost Explorer data (subject to a 12-hour cooldown), and persists status, counts, timestamps, and safe errors without leaking SDK details. ResourceSync updates existing resources in place, preserving database IDs and personalization. Failed services and resources absent from a scan do not erase stored inventory on scan failure.
 
-See [AWS development setup](docs/aws-setup.md) for optional local AWS setup. This
-is not required to evaluate the Iteration 2 Heroku demo.
+See [AWS development setup](docs/aws-setup.md) for optional local AWS sandbox CLI setup. This
+is not required to evaluate the seeded `Sample Environment` demo or run the automated test suites.
 
 ## Technology Stack
 
@@ -230,7 +223,7 @@ Prepare the test database, then run suites sequentially:
 RAILS_ENV=test bin/rails db:prepare
 ```
 
-**1. RSpec — primary suite**:
+**1. RSpec (primary suite)**:
 
 ```bash
 bundle exec rspec
@@ -238,7 +231,7 @@ bundle exec rspec
 
 See [RSpec setup and coverage](spec/README.md) for local commands and test mapping.
 
-**2. Minitest — supplementary regression suite**:
+**2. Minitest (supplementary regression suite)**:
 
 ```bash
 bin/rails test
@@ -249,10 +242,7 @@ bin/rails test
 ```bash
 bundle exec cucumber
 ```
-*(22 acceptance scenarios: overview/categories, Cost Explorer, inventory search
-and filters, pin/hide/restore, plus successful and failed manual scans with
-mocked AWS. Scan scenarios enable `ENABLE_MANUAL_SCANS` in the test process;
-they do not require live AWS or the Heroku refresh control.)*
+*(24 acceptance scenarios covering OAuth login, AWS account onboarding, account-wide Cost Explorer, inventory search/category/region filters, pin/hide/restore, and successful/failed async manual scans with mocked AWS.)*
 
 **4. Rails system-test runner**:
 
@@ -439,10 +429,10 @@ bin/rails db:seed
 ```
 
 Open `/` or `/dashboard` on the running Rails server to view seeded multi-service
-inventory and monthly cost trends for the `Course demo` environment. Loading seeds
+inventory and monthly cost trends for the `Sample Environment` demo. Loading seeds
 and viewing the dashboard do not call AWS or require AWS credentials.
 
-The `Course demo` environment uses fictional `us-east-1` resources and cost
+The `Sample Environment` uses fictional `us-east-1` resources and cost
 snapshots. It is separate from the team's live `us-east-2` sandbox. Cost Explorer
 follows the selected environment (sibling environments do not share chart data).
 Rerunning seeds refreshes demo records while preserving their database IDs and
@@ -454,26 +444,42 @@ The dashboard reads stored records. Running the adapter or
 `script/verify_resources.rb` alone returns discovery results without saving them;
 the implemented ScanCoordinator workflow persists both inventory and scan history.
 
-**Iteration 2 Heroku configuration (evaluation target):**
+**Iteration 3 / Heroku configuration environment variables:**
 
-| Flag / capability | Heroku Iter 2 |
-|---|---|
-| Seeded `Course demo` inventory | On |
-| `ENABLE_RESOURCE_PERSONALIZATION` | On — pin/hide/restore without login or HTTP Basic auth |
-| `ENABLE_MANUAL_SCANS` / Refresh resources | **Off** — deferred to a later iteration for the live demo |
-| AWS credentials on the dyno | Not required for evaluation |
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: Google OAuth2 app credentials (`/auth/google_oauth2/callback`)
+- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth app credentials (`/auth/github/callback`)
+- `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_APP_PRINCIPAL_ARN` / `AWS_STS_REGIONAL_ENDPOINTS=regional`: Host IAM identity allowed to call `sts:AssumeRole` on user-connected read-only roles
+- `SOLID_QUEUE_IN_PUMA=true`: Runs `Solid Queue` background scan workers inside the single `web` dyno
+- `ENABLE_RESOURCE_PERSONALIZATION=true`: Enables pin/unpin/hide/restore actions on live workspace accounts
+- `ENABLE_MANUAL_SCANS=true`: Enables background resource & cost scans (`ScansController` + `EnvironmentScanJob`)
 
-Locally, enable personalization with:
+To exercise live OAuth login and AWS sandbox scanning locally:
 
-```bash
-ENABLE_RESOURCE_PERSONALIZATION=true bin/rails server
-```
+1. Create local OAuth apps pointing to `http://localhost:3000/auth/github/callback` and `http://localhost:3000/auth/google_oauth2/callback`.
+2. Sign in to the team sandbox via AWS CLI (`docs/aws-setup.md`):
+   ```bash
+   aws login --profile cloud-explorer-setup --region us-east-2
+   aws sts get-caller-identity --profile cloud-explorer-source
+   ```
+   Note that `aws sts get-caller-identity` prints an `sts:assumed-role` session ARN, while IAM role trust policies require the underlying IAM role ARN (`arn:aws:iam::821058455060:role/managed/AccountFullAccessRole`).
+3. Export the required environment variables in the same shell before booting Rails:
+   ```bash
+   export GOOGLE_CLIENT_ID="your-google-client-id"
+   export GOOGLE_CLIENT_SECRET="your-google-client-secret"
+   export GITHUB_CLIENT_ID="your-github-client-id"
+   export GITHUB_CLIENT_SECRET="your-github-client-secret"
 
-To exercise refresh locally (optional; needs AWS credentials):
+   export AWS_PROFILE="cloud-explorer-source"
+   export AWS_STS_REGIONAL_ENDPOINTS="regional"
+   export AWS_APP_PRINCIPAL_ARN="arn:aws:iam::821058455060:role/managed/AccountFullAccessRole"
 
-```bash
-ENABLE_MANUAL_SCANS=true bin/rails server
-```
+   export SOLID_QUEUE_IN_PUMA="true"
+   export ENABLE_MANUAL_SCANS="true"
+   export ENABLE_RESOURCE_PERSONALIZATION="true"
+
+   bin/rails server
+   ```
+4. In the AWS IAM Console (`821058455060`), create a role (e.g. `CloudInfraExplorerReadOnly`) trusting `AWS_APP_PRINCIPAL_ARN` with the `ExternalId` shown on `/environments/new`, attach `config/aws/read-only-policy.json` (or `ReadOnlyAccess`), ensure Cost Explorer is enabled in AWS Billing if testing spend charts, and paste the Role ARN into the form.
 
 Missing flags disable those endpoints (404 / UI hidden). Rails CSRF protection
 remains enabled on write forms. Hidden state is a presentation preference, not an
@@ -481,16 +487,9 @@ access-control boundary.
 
 ## Development Status
 
-The Iteration 2 prototype is a curated AWS inventory dashboard: category-based
-browse/search, shared pin/hide/restore, Cost Explorer on Overview, and Heroku
-deployment for staff evaluation without AWS accounts. Read-only multi-service
-discovery, ScanCoordinator, and ResourceSync are implemented and tested; live
-**Refresh resources** remains feature-flagged and is disabled on the Iteration 2
-Heroku demo.
+Iteration 3 delivers OAuth authentication (`Google` / `GitHub`), workspace isolation, read-only `Sample Environment` Demo Mode onboarding, cross-account AWS IAM role connection (`sts:AssumeRole` + `ExternalId`), asynchronous multi-region & Cost Explorer discovery via `Solid Queue`, category-based inventory browsing/search, and workspace-scoped pin/hide/restore curation.
 
-Cucumber acceptance scenarios cover the core product workflows, including Cost
-Explorer and mocked successful/failed scans. Live AWS connectivity is verified
-separately from automated tests.
+Automated RSpec, Minitest, Cucumber, and browser system suites cover OAuth sign-in, account onboarding, workspace isolation, Cost Explorer, search/personalization, and async scan controls with stubbed/mocked AWS SDK responses. Live AWS sandbox connectivity is verified separately from automated CI.
 
 ## Team
 

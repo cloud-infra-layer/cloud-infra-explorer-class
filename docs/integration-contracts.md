@@ -197,7 +197,7 @@ All cloud access remains read-only.
 
 ## 5.1 Component Ownership
 
-### Cloud Integration — GS
+### Cloud Integration (GS)
 
 Owns:
 - `app/services/cloud_provider/`
@@ -209,7 +209,7 @@ Owns:
 
 The adapter never writes to PostgreSQL.
 
-### Application & Data — Sam
+### Application & Data (Sam)
 
 Owns:
 - `app/models/scan.rb`
@@ -221,7 +221,7 @@ Owns:
 
 Persistence services never call AWS APIs.
 
-### Frontend & Product — Ian
+### Frontend & Product (Ian)
 
 Owns:
 - Rails views and frontend components
@@ -232,7 +232,7 @@ Owns:
 
 Frontend views never call AWS APIs directly.
 
-### Technical Direction & Integration — Brayden
+### Technical Direction & Integration (Brayden)
 
 Owns:
 - `app/services/scan_coordinator.rb`
@@ -725,7 +725,7 @@ Cost data is **not** stored as `Resource` rows. Normalized cost records:
 `Environment` using identity
 `period_start + period_end + granularity + service_code`.
 
-Demo `Course demo` remains `us-east-1` and does not need to match the live sandbox region.
+Demo `Sample Environment` remains `us-east-1` and does not need to match the live sandbox region.
 
 ## 7.3 Product categories (UI)
 
@@ -742,3 +742,24 @@ nav link per AWS service:
 Add future services by extending `Resource::CATEGORIES` (and contracts/adapters),
 not by adding top-nav entries per service. Inventory lives at `/resources` with
 optional `category`, `visibility` (`all`|`visible`|`hidden`), and `pinned` filters.
+
+
+---
+
+# 8. Iteration 3: OAuth Workspaces & Live Multi-Account AWS Integration
+
+## 8.1 Website Tenancy vs. Cloud Connections
+- **Website identity (`User`, `UserIdentity`, `Workspace`, `WorkspaceMembership`):**
+  Users authenticate via Google (`google_oauth2`) or GitHub (`github`) OAuth2 (`omniauth` + `omniauth-rails_csrf_protection`). First sign-in creates a default `Workspace`, and multiple OAuth providers with the same verified email link to the same `User` / `Workspace`.
+- **Cloud connections (`Environment`):**
+  Non-demo environments belong to a `Workspace` and store `aws_account_id`, `role_arn`, `external_id`, `enabled_regions` (`jsonb`), `connection_status`, and `last_cost_synced_at`.
+- **Demo isolation:**
+  The seeded `"Sample Environment"` environment (`demo: true`, `workspace_id: nil`) is displayed read-only only when a workspace has zero connected live accounts.
+
+## 8.2 Cross-Account Credentials & Account-Wide Discovery
+- `CloudProvider::AwsCredentials` assumes customer read-only IAM roles via `sts:AssumeRole` with persistent per-workspace `sts:ExternalId` (defaulting STS control-plane calls to `ENV["AWS_REGION"]` / `"us-east-1"`, see `config/aws/cloudformation-readonly-role.yaml` and `config/aws/read-only-policy.json`).
+- `ScanCoordinator` executes account-wide discovery (`account_wide: true`, `regions: environment.scan_regions`):
+  - `ec2`, `rds`, and `bedrock` run concurrently across each enabled region (`ec2:DescribeRegions`), tolerating region-scoped SCP denials whenever at least one region succeeds while still surfacing service-wide permission denials cleanly.
+  - `s3` runs once per account (`filter_s3_region: false`), prioritizing regions proven accessible by EC2/RDS before fallback candidates and recording each bucket's `bucket_region`.
+  - `CloudProvider::Adapter` batches CloudWatch metrics with `get_metric_data`, limits Bedrock discovery to custom models, provisioned throughputs, and CloudWatch-invoked foundation models, and maps AWS `AccessDenied` / `UnauthorizedOperation` errors to safe permission-denied messages so Overview surfaces `"No read access"` instead of `"0 resources"`.
+- `EnvironmentScanJob` runs scans asynchronously via `Solid Queue` (`SOLID_QUEUE_IN_PUMA=true`) while the dashboard locks the refresh control (`Scanning…`), polls until completion, shows a transient centered toast notification, reconciles stale resources for services that completed cleanly (`reconcile: true`), and syncs `MONTHLY` Cost Explorer snapshots via `CostSync` subject to a 12-hour cooldown (`sync_costs: true`).
