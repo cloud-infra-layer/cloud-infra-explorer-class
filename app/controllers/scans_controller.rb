@@ -2,27 +2,25 @@ class ScansController < ApplicationController
   before_action :require_scan_access!
 
   def create
-    environment = Environment.find(params[:environment_id])
-    types = params[:resource_types]
-    # Unchecked checkboxes omit resource_types, while existing clients can omit it to scan both.
-    types = Scan::RESOURCE_TYPES if types.nil? && !params.key?(:scan_form)
+    environment = current_workspace.environments.live.find(params[:environment_id])
+    types = params[:resource_types].nil? ? Scan::RESOURCE_TYPES : params[:resource_types]
 
     unless types.is_a?(Array) && types.any? && types.uniq == types &&
         types.all? { |type| Scan::RESOURCE_TYPES.include?(type) }
       return redirect_to dashboard_path(environment_id: environment.id), alert: "Select valid inventory resource types."
     end
 
-    scan = ScanCoordinator.new(environment: environment).call(resource_types: types)
-    message = case scan.status
-    when "completed"
-      "Scan completed: #{scan.created_count} new, #{scan.updated_count} updated resources."
-    when "partial"
-      "Scan partially completed. Some resources could not be discovered."
-    else
-      "Scan failed. Previously stored resources were preserved."
+    if environment.scans.where(status: "running").exists?
+      return redirect_to dashboard_path(environment_id: environment.id),
+        alert: "A scan is already in progress for this account."
     end
 
-    redirect_to dashboard_path(environment_id: environment.id), notice: message
+    scan = environment.scans.create!(resource_types: types, started_at: Time.current)
+    session[:pending_scan_id] = scan.id
+    EnvironmentScanJob.perform_later(environment.id, scan.id, types, sync_costs: true, reconcile: true)
+
+    redirect_to dashboard_path(environment_id: environment.id),
+      notice: "Scan started for #{environment.name}. Results will appear shortly."
   end
 
   private
