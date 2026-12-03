@@ -25,6 +25,12 @@ gem "aws-sdk-cloudwatch", "~> 1"
 gem "aws-sdk-bedrock", "~> 1"
 gem "aws-sdk-costexplorer", "~> 1"
 
+# OAuth authentication (Google and GitHub) with CSRF protection.
+gem "omniauth", "~> 2.1"
+gem "omniauth-google-oauth2", "~> 1.1"
+gem "omniauth-github", "~> 2.0"
+gem "omniauth-rails_csrf_protection", "~> 1.0"
+
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 # gem "bcrypt", "~> 3.1.7"
 

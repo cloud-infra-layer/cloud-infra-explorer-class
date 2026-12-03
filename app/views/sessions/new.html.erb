@@ -1,0 +1,27 @@
+<% content_for :title, "Sign In | Cloud Infrastructure Explorer" %>
+
+<section class="auth-panel content-panel" aria-labelledby="login-heading">
+  <h1 id="login-heading">Sign in to Cloud Infrastructure Explorer</h1>
+  <p class="page-description">
+    Connect your AWS accounts with read-only IAM roles, review monthly spend trends, and curate shared team inventory.
+  </p>
+
+  <% if flash[:notice].present? %>
+    <p class="inventory-notice" role="status"><%= flash[:notice] %></p>
+  <% end %>
+  <% if flash[:alert].present? %>
+    <p class="auth-alert" role="alert"><%= flash[:alert] %></p>
+  <% end %>
+
+  <div class="auth-actions">
+    <%= button_to "/auth/google_oauth2", method: :post, class: "oauth-button oauth-button--google",
+          form: { data: { turbo: false } } do %>
+      Continue with Google
+    <% end %>
+
+    <%= button_to "/auth/github", method: :post, class: "oauth-button oauth-button--github",
+          form: { data: { turbo: false } } do %>
+      Continue with GitHub
+    <% end %>
+  </div>
+</section>

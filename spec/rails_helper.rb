@@ -9,6 +9,7 @@ require "capybara/rails"
 require "capybara/rspec"
 # Share the PostgreSQL compatibility fix without loading Minitest's runner.
 require_relative "../test/support/postgresql_referential_integrity"
+require_relative "support/auth_helpers"
 
 ActiveRecord::Migration.maintain_test_schema!
 
@@ -16,6 +17,7 @@ ActiveRecord::Migration.maintain_test_schema!
 Capybara.default_driver = :rack_test
 
 RSpec.configure do |config|
+  config.include ActiveJob::TestHelper
   config.use_transactional_fixtures = true
   config.infer_spec_type_from_file_location!
   config.filter_rails_from_backtrace!

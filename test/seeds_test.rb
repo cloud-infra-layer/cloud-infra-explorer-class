@@ -118,6 +118,6 @@ class SeedsTest < ActiveSupport::TestCase
   end
 
   def demo_environment
-    Environment.find_by!(name: "Course demo", provider: "aws", region: "us-east-1")
+    Environment.find_by!(name: "Sample Environment", provider: "aws", region: "us-east-1")
   end
 end

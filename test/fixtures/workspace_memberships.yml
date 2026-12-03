@@ -1,0 +1,4 @@
+alice_default:
+  workspace: default_workspace
+  user: alice
+  role: owner
