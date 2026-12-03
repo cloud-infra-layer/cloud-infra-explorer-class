@@ -1,5 +1,6 @@
 class HomeController < ApplicationController
   def index
-    @resource_counts = Resource.where(provider: "aws").group(:service).count
+    environment = resolve_selected_environment
+    @resource_counts = environment ? environment.resources.where(provider: "aws").group(:service).count : {}
   end
 end

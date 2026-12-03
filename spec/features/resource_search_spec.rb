@@ -3,7 +3,8 @@ require "rails_helper"
 RSpec.describe "Searching stored resources", type: :feature do
   before do
     Resource.delete_all
-    environment = Environment.create!(name: "Search journey", provider: "aws", region: "us-east-1")
+    auth = sign_in_via_oauth
+    environment = auth.fetch(:workspace).environments.create!(name: "Search journey", provider: "aws", region: "us-east-1")
     environment.resources.create!(provider: "aws", service: "ec2", resource_id: "i-web", name: "Web server", metadata: {})
     environment.resources.create!(provider: "aws", service: "s3", resource_id: "web-assets", name: "Web assets", metadata: {})
     expect(CloudProvider::Adapter).not_to receive(:new)

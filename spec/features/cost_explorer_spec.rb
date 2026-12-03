@@ -1,7 +1,9 @@
 require "rails_helper"
 
 RSpec.describe "Cost Explorer on the overview", type: :feature do
-  let!(:environment) { Environment.create!(name: "AWS Sandbox", provider: "aws", region: "us-east-1") }
+  let!(:auth) { sign_in_via_oauth }
+  let(:workspace) { auth.fetch(:workspace) }
+  let!(:environment) { workspace.environments.create!(name: "AWS Sandbox", provider: "aws", region: "us-east-1") }
 
   before do
     Resource.delete_all
@@ -55,7 +57,7 @@ RSpec.describe "Cost Explorer on the overview", type: :feature do
   end
 
   it "scopes spend insights to the selected environment" do
-    sibling = Environment.create!(name: "Sibling Sandbox", provider: "aws", region: "us-west-2")
+    sibling = workspace.environments.create!(name: "Sibling Sandbox", provider: "aws", region: "us-west-2")
     sibling.cost_snapshots.create!(
       period_start: Date.new(2026, 11, 1),
       period_end: Date.new(2026, 11, 30),

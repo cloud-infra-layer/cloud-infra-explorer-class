@@ -1,35 +1,30 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["button", "feedback", "service"]
+  static targets = ["button", "feedback"]
+  static values = { running: Boolean }
 
   connect() {
-    this.reset()
+    this.applyState(this.runningValue)
   }
 
   submit(event) {
-    if (this.buttonTarget.disabled) {
+    if (this.runningValue || this.buttonTarget.disabled) {
       event.preventDefault()
       return
     }
 
-    if (!this.serviceTargets.some(service => service.checked)) {
-      event.preventDefault()
-      this.feedbackTarget.textContent = "Select at least one service."
-      this.serviceTargets[0].focus()
-      return
-    }
-
-    this.buttonTarget.disabled = true
-    this.buttonTarget.textContent = "Scanning…"
-    this.feedbackTarget.textContent = "Scan in progress. This may take a moment."
+    this.runningValue = true
+    this.applyState(true)
   }
 
-  reset(event) {
-    if (event?.type === "change" && this.buttonTarget.disabled) return
+  reset() {
+    this.applyState(this.runningValue)
+  }
 
-    this.buttonTarget.disabled = false
-    this.buttonTarget.textContent = "Refresh resources"
-    this.feedbackTarget.textContent = ""
+  applyState(running) {
+    this.buttonTarget.disabled = running
+    this.buttonTarget.textContent = running ? "Scanning…" : "Refresh resources"
+    this.feedbackTarget.textContent = running ? "Scan in progress. This may take a moment." : ""
   }
 }

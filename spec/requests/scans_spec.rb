@@ -1,14 +1,17 @@
 require "rails_helper"
 
 RSpec.describe "Manual scans", type: :request do
-  let(:environment) { Environment.create!(name: "Scan request specs", provider: "aws", region: "us-east-2") }
+  let!(:auth) { sign_in_via_oauth }
+  let(:workspace) { auth.fetch(:workspace) }
+  let!(:environment) { workspace.environments.create!(name: "Scan request specs", provider: "aws", region: "us-east-2") }
   let(:path) { environment_scans_path(environment) }
   let(:record) do
     { provider: "aws", service: "ec2", resource_id: "i-request-scan", name: "Request server",
       region: environment.region, metadata: { state: "running" }, console_url: nil }
   end
   let(:result) { { resources: [ record ], errors: [] } }
-  let(:adapter) { instance_double(CloudProvider::Adapter, list_resources: result) }
+  let(:costs_result) { { costs: [], errors: [] } }
+  let(:adapter) { instance_double(CloudProvider::Adapter, list_resources: result, list_costs: costs_result) }
 
   around do |example|
     original = ENV["ENABLE_MANUAL_SCANS"]
@@ -19,8 +22,6 @@ RSpec.describe "Manual scans", type: :request do
   end
 
   before do
-    # Exercise the actual coordinator and persistence behind the HTTP boundary;
-    # replace only discovery so no request can reach AWS.
     allow(CloudProvider::Adapter).to receive(:new).and_return(adapter)
   end
 
@@ -35,8 +36,6 @@ RSpec.describe "Manual scans", type: :request do
   [ [], [ "lambda" ], [ "ec2", "ec2" ], "ec2", { service: "ec2" } ].each do |types|
     it "rejects invalid resource types #{types.inspect} before discovery" do
       expect(adapter).not_to receive(:list_resources)
-      # JSON preserves an explicit empty array; form encoding can omit it and
-      # accidentally exercise the controller's default-types behavior instead.
       post path, params: { resource_types: types }, as: :json
       expect(response).to redirect_to(dashboard_path(environment_id: environment.id))
       expect(flash[:alert]).to eq("Select valid inventory resource types.")
@@ -44,66 +43,114 @@ RSpec.describe "Manual scans", type: :request do
     end
   end
 
-  it "persists a default inventory scan and shows success feedback after redirect" do
-    expect(adapter).to receive(:list_resources).with(provider: "aws", region: environment.region, resource_types: Resource::SERVICES).and_return(result)
-    post path
+  it "enqueues an async scan job and completes inventory and cost sync" do
+    expect(adapter).to receive(:list_resources).with({
+      provider: "aws",
+      regions: [ environment.region ],
+      resource_types: Resource::SERVICES,
+      account_wide: true
+    }).and_return(result)
+    expect(adapter).to receive(:list_costs).and_return(costs_result)
+
+    perform_enqueued_jobs do
+      post path
+    end
+
     expect(response).to redirect_to(dashboard_path(environment_id: environment.id))
     expect(environment.scans.sole).to have_attributes(status: "completed", created_count: 1, discovered_count: 1)
     expect(environment.resources.sole.name).to eq("Request server")
     follow_redirect!
     expect(response).to have_http_status(:ok)
-    expect(Nokogiri::HTML(response.body).at_css("[role=status]").text).to include("1 new, 0 updated resources")
+    expect(Nokogiri::HTML(response.body).at_css(".scan-popup[role=status]").text).to include("Scan completed: 1 created · 0 updated.")
+  end
+
+  it "prevents overlapping running scans for the same environment" do
+    environment.scans.create!(resource_types: %w[ec2], status: "running", started_at: Time.current)
+
+    expect { post path }.not_to change { environment.scans.count }
+    expect(response).to redirect_to(dashboard_path(environment_id: environment.id))
+    expect(flash[:alert]).to include("already in progress")
   end
 
   [ %w[ec2], %w[s3], %w[ec2 s3] ].each do |types|
-    it "passes the dashboard selection #{types.join(' and ')} to discovery and shows an empty result" do
-      expect(adapter).to receive(:list_resources).with(provider: "aws", region: environment.region, resource_types: types)
-        .and_return(resources: [], errors: [])
-      post path, params: { scan_form: "1", resource_types: types }
+    it "passes the requested selection #{types.join(' and ')} to discovery and shows a transient popup" do
+      expect(adapter).to receive(:list_resources).with({
+        provider: "aws",
+        regions: [ environment.region ],
+        resource_types: types,
+        account_wide: true
+      }).and_return(resources: [], errors: [])
+
+      perform_enqueued_jobs do
+        post path, params: { resource_types: types }
+      end
       expect(environment.scans.sole.resource_types).to eq(types)
 
       follow_redirect!
-      result_panel = Nokogiri::HTML(response.body).at_css(".scan-result")
-      expect(result_panel.at_css("strong").text).to eq("Completed")
-      expect(result_panel.text).to include("0 created · 0 updated", "No resources found")
+      popup = Nokogiri::HTML(response.body).at_css(".scan-popup")
+      expect(popup.text).to include("Scan completed: 0 created · 0 updated. No resources found.")
     end
   end
 
-  it "rejects a dashboard form with neither service selected" do
-    expect(adapter).not_to receive(:list_resources)
-    post path, params: { scan_form: "1" }
-    expect(response).to redirect_to(dashboard_path(environment_id: environment.id))
-    expect(flash[:alert]).to eq("Select valid inventory resource types.")
-    expect(environment.scans).to be_empty
+  it "scans all supported services when the dashboard form omits resource_types" do
+    expect(adapter).to receive(:list_resources).with({
+      provider: "aws",
+      regions: [ environment.region ],
+      resource_types: Resource::SERVICES,
+      account_wide: true
+    }).and_return(resources: [], errors: [])
+
+    perform_enqueued_jobs do
+      post path, params: { scan_form: "1" }
+    end
+    expect(environment.scans.sole.resource_types).to eq(Resource::SERVICES)
   end
 
   it "shows partial feedback and preserves personalized inventory for a failed service" do
     existing = environment.resources.create!(record.merge(pinned: true, hidden: true))
     original = existing.attributes
     allow(adapter).to receive(:list_resources).and_return(resources: [], errors: [ { resource_type: "ec2", code: "aws_api_error", message: "EC2 unavailable." } ])
-    post path
+
+    perform_enqueued_jobs do
+      post path
+    end
+
     expect(response).to redirect_to(dashboard_path(environment_id: environment.id))
     expect(environment.scans.sole.status).to eq("partial")
-    expect(flash[:notice]).to include("Scan partially completed")
     expect(existing.reload.attributes).to eq(original)
   end
 
-  it "shows safe failure feedback when discovery raises" do
+  it "shows safe failure feedback in a transient popup when discovery raises" do
     allow(adapter).to receive(:list_resources).and_raise(StandardError, "private-sdk-value")
-    post path
+
+    perform_enqueued_jobs do
+      post path
+    end
+
     expect(response).to redirect_to(dashboard_path(environment_id: environment.id))
     expect(environment.scans.sole.status).to eq("failed")
-    expect(flash[:notice]).to eq("Scan failed. Previously stored resources were preserved.")
     follow_redirect!
-    result_panel = Nokogiri::HTML(response.body).at_css(".scan-result")
-    expect(result_panel.at_css("strong").text).to eq("Failed")
-    expect(result_panel.text).to include("0 created · 0 updated", "Resource discovery could not be completed.")
+    popup = Nokogiri::HTML(response.body).at_css(".scan-popup")
+    expect(popup.text).to include("Scan failed. Previously stored resources were preserved.", "Resource discovery could not be completed.")
     expect(response.body).not_to include("private-sdk-value")
+
+    # Transient popup clears on subsequent reload.
+    get dashboard_path(environment_id: environment.id)
+    expect(Nokogiri::HTML(response.body).at_css(".scan-popup")).to be_nil
   end
 
-  it "returns 404 for an unknown environment without discovery" do
+  it "returns 404 for an unknown environment, another workspace, or demo environment" do
     expect(adapter).not_to receive(:list_resources)
     post environment_scans_path(environment_id: 0)
+    expect(response).to have_http_status(:not_found)
+
+    other_workspace = Workspace.create!(name: "Other")
+    other_env = other_workspace.environments.create!(name: "Other", provider: "aws", region: "us-east-2")
+    post environment_scans_path(other_env)
+    expect(response).to have_http_status(:not_found)
+
+    demo_env = Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    post environment_scans_path(demo_env)
     expect(response).to have_http_status(:not_found)
   end
 
@@ -132,7 +179,9 @@ RSpec.describe "Manual scans", type: :request do
     form = Nokogiri::HTML(response.body).at_css("form.scan-form")
     token = form.at_css("input[name=authenticity_token]")["value"]
 
-    post form["action"], params: { authenticity_token: token, scan_form: "1", resource_types: %w[ec2] }
+    perform_enqueued_jobs do
+      post form["action"], params: { authenticity_token: token, scan_form: "1", resource_types: %w[ec2] }
+    end
 
     expect(response).to redirect_to(dashboard_path(environment_id: environment.id))
     expect(environment.scans.sole.status).to eq("completed")
@@ -141,12 +190,9 @@ RSpec.describe "Manual scans", type: :request do
   end
 
   it "shows one enabled refresh form and the last completed scan for the selected environment" do
-    # The adapter setup already evaluates and caches this environment. Keep its
-    # row while removing other test data for deterministic dashboard selection.
     selected = environment
     Scan.delete_all
     Resource.delete_all
-    Environment.where.not(id: selected.id).delete_all
     completed_at = 1.hour.ago.change(sec: 0)
     selected.scans.create!(resource_types: %w[ec2 s3], status: "completed",
       started_at: completed_at - 1.minute, completed_at: completed_at)

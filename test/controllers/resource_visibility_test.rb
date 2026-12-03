@@ -43,10 +43,10 @@ class ResourceVisibilityTest < ActionDispatch::IntegrationTest
     web.update!(hidden: true)
     get dashboard_path
     assert_response :success
-    assert_select "a.category-card[href=?]", resources_path(category: "compute") do
+    assert_select "a.category-card[href=?]", resources_path(environment_id: environments(:course_development).id, category: "compute") do
       assert_select ".resource-count", text: "0 resources"
     end
-    assert_select "a.category-card[href=?]", resources_path(category: "storage") do
+    assert_select "a.category-card[href=?]", resources_path(environment_id: environments(:course_development).id, category: "storage") do
       assert_select ".resource-count", text: "1 resource"
     end
   end

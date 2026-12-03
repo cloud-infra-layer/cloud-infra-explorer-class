@@ -3,12 +3,14 @@
     <span class="category-icon" aria-hidden="true"><%= category_icon(category_key) %></span>
     <h2><%= name %></h2>
   </div>
-  <p class="resource-count"><%= pluralize(count, "resource") %></p>
-  <p class="category-insight"><%= insight %></p>
-  <% if count.positive? && pinned.positive? %>
-    <p class="category-meta"><%= pluralize(pinned, "pinned") %></p>
-  <% elsif count.positive? %>
-    <p class="category-meta"><%= description %></p>
+  <% if local_assigns[:permission_denied] %>
+    <p class="permission-badge">No read access</p>
+  <% else %>
+    <p class="resource-count"><%= pluralize(count, "resource") %></p>
   <% end %>
+  <% if local_assigns[:insight].present? %>
+    <p class="category-insight"><%= insight %></p>
+  <% end %>
+  <p class="category-meta"><%= description %></p>
   <span class="category-action">View <%= name %> <span aria-hidden="true">&rarr;</span></span>
 <% end %>

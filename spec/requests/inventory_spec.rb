@@ -2,11 +2,12 @@ require "rails_helper"
 
 RSpec.describe "Inventory HTTP responses", type: :request do
   before do
-    # Isolate page-wide assertions from existing test data. Rolled back per example.
     Resource.delete_all
   end
 
-  let(:environment) { Environment.create!(name: "Request examples", provider: "aws", region: "us-east-1") }
+  let!(:auth) { sign_in_via_oauth }
+  let(:workspace) { auth.fetch(:workspace) }
+  let(:environment) { workspace.environments.create!(name: "Request examples", provider: "aws", region: "us-east-1") }
   let(:instance) do
     environment.resources.create!(
       provider: "aws", service: "ec2", resource_id: "i-request-web",
@@ -16,6 +17,7 @@ RSpec.describe "Inventory HTTP responses", type: :request do
 
   [ "/", "/dashboard" ].each do |path|
     it "serves the empty dashboard at #{path}" do
+      environment
       get path
 
       expect(response).to have_http_status(:ok)
@@ -23,7 +25,11 @@ RSpec.describe "Inventory HTTP responses", type: :request do
       document = Nokogiri::HTML(response.body)
       expect(document.at_css("title").text).to include("Overview")
       expect(document.css("main h1")).to be_empty
-      expect(document.css("main .category-card .category-insight").map { |node| node.text.strip }).to eq([ "No stored resources yet." ] * 4)
+      expect(document.css("main .category-card .category-insight")).to be_empty
+      expect(document.css("main .category-card .category-meta").map { |node| node.text.strip }).to eq(
+        Resource::CATEGORIES.values.map { |config| config.fetch(:description) }
+      )
+      expect(response.body).not_to include("No stored resources yet.")
       expect(document.css("main table")).to be_empty
     end
   end
@@ -37,12 +43,13 @@ RSpec.describe "Inventory HTTP responses", type: :request do
   end
 
   [ nil, "" ].each do |service|
-    it "lists both categories across environments for filter #{service.inspect}" do
+    it "scopes inventory to the selected account for filter #{service.inspect}" do
       instance
-      other = Environment.create!(name: "Another environment", provider: "aws", region: "us-west-2")
-      other.resources.create!(provider: "aws", service: "s3", resource_id: "request-assets", name: "Request assets", metadata: {})
+      environment.resources.create!(provider: "aws", service: "s3", resource_id: "request-assets", name: "Request assets", metadata: {})
+      other = workspace.environments.create!(name: "Another environment", provider: "aws", region: "us-west-2")
+      other.resources.create!(provider: "aws", service: "s3", resource_id: "other-assets", name: "Other assets", metadata: {})
 
-      get resources_path, params: { service: service }
+      get resources_path, params: { environment_id: environment.id, service: service }
 
       expect(response).to have_http_status(:ok)
       document = Nokogiri::HTML(response.body)

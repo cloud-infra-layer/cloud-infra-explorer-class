@@ -1,8 +1,9 @@
 require "rails_helper"
 
 RSpec.describe "Browsing stored inventory", type: :feature do
-  let(:environment) { Environment.create!(name: "Course development", provider: "aws", region: "us-east-1") }
-  let(:other_environment) { Environment.create!(name: "Course testing", provider: "aws", region: "us-east-1") }
+  let!(:auth) { sign_in_via_oauth }
+  let(:workspace) { auth.fetch(:workspace) }
+  let!(:environment) { workspace.environments.create!(name: "Course development", provider: "aws", region: "us-east-1") }
   let(:instance_attributes) do
     {
       provider: "aws", service: "ec2", resource_id: "i-course-web",
@@ -18,8 +19,6 @@ RSpec.describe "Browsing stored inventory", type: :feature do
   end
 
   before do
-    # Minitest fixtures or seeds may already exist in the shared test database.
-    # This deletion rolls back with the example's transaction.
     Resource.delete_all
 
     # Browsing stored inventory must not initiate discovery.
@@ -28,24 +27,32 @@ RSpec.describe "Browsing stored inventory", type: :feature do
   end
 
   it "shows the same cloud identifier separately for each environment" do
+    other_environment = workspace.environments.create!(name: "Course testing", provider: "aws", region: "us-east-1")
     first = environment.resources.create!(instance_attributes)
-    second = other_environment.resources.create!(instance_attributes)
+    other_environment.resources.create!(instance_attributes.merge(name: "Testing web server"))
     environment.resources.create!(bucket_attributes)
 
-    visit root_path
+    visit root_path(environment_id: environment.id)
 
     within("a.category-card", text: "Compute") do
-      expect(page).to have_css(".resource-count", text: "2 resources")
+      expect(page).to have_css(".resource-count", text: "1 resource")
     end
     within("a.category-card", text: "Storage") do
       expect(page).to have_css(".resource-count", text: "1 resource")
     end
 
     within(".category-grid") { click_link "Compute" }
-    expect(page).to have_css("tbody tr", count: 2)
-    expect(page).to have_css(".resource-details-list dd.resource-identifier", text: first.resource_id, count: 2, visible: :all)
+    expect(page).to have_css("tbody tr", count: 1)
+    expect(page).to have_text("Course web server")
+    expect(page).to have_css(".resource-details-list dd.resource-identifier", text: first.resource_id, count: 1, visible: :all)
 
-    visit resources_path(service: "s3")
+    visit root_path(environment_id: other_environment.id)
+    within(".category-grid") { click_link "Compute" }
+    expect(page).to have_css("tbody tr", count: 1)
+    expect(page).to have_text("Testing web server")
+    expect(page).not_to have_text("Course web server")
+
+    visit resources_path(environment_id: environment.id, service: "s3")
     expect(page).to have_css("tbody tr", count: 1)
     expect(page).to have_text("Course assets")
     expect(page).to have_text("Unknown")
@@ -95,7 +102,8 @@ RSpec.describe "Browsing stored inventory", type: :feature do
     end
     within("a.category-card", text: "Storage") do
       expect(page).to have_css(".resource-count", text: "0 resources")
-      expect(page).to have_text("No stored resources yet.")
+      expect(page).to have_css(".category-meta", text: Resource::CATEGORIES.fetch("storage").fetch(:description))
+      expect(page).not_to have_css(".category-insight")
     end
     within(".category-grid") { click_link "Storage" }
     expect(page).to have_text("No resources match the current filters.")
@@ -106,7 +114,8 @@ RSpec.describe "Browsing stored inventory", type: :feature do
     visit root_path
 
     expect(page).to have_css(".category-card .resource-count", text: "0 resources", count: 4)
-    expect(page).to have_css(".category-card .category-insight", text: "No stored resources yet.", count: 4)
+    expect(page).not_to have_css(".category-card .category-insight")
+    expect(page).not_to have_text("No stored resources yet.")
     expect(page).not_to have_css("table")
 
     within(".category-grid") { click_link "Compute" }

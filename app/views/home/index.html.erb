@@ -7,8 +7,6 @@
         category_key: key,
         name: config.fetch(:label),
         description: config.fetch(:description),
-        count: count,
-        pinned: 0,
-        insight: (count.zero? ? "No stored resources yet." : config.fetch(:description)) %>
+        count: count %>
   <% end %>
 </div>

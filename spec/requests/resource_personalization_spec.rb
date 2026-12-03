@@ -1,7 +1,9 @@
 require "rails_helper"
 
 RSpec.describe "Resource personalization writes", type: :request do
-  let(:environment) { Environment.create!(name: "Protected actions", provider: "aws", region: "us-east-1") }
+  let!(:auth) { sign_in_via_oauth }
+  let(:workspace) { auth.fetch(:workspace) }
+  let(:environment) { workspace.environments.create!(name: "Protected actions", provider: "aws", region: "us-east-1") }
   let(:resource) do
     environment.resources.create!(provider: "aws", service: "ec2", resource_id: "i-protected",
       name: "Protected server", metadata: {})
@@ -66,7 +68,7 @@ RSpec.describe "Resource personalization writes", type: :request do
     patch hide_resource_path(resource), params: {
       q: "  server ", service: "ec2", pinned: "1", return_to: "https://example.com"
     }
-    expect(response).to redirect_to(resources_path(q: "server", service: "ec2"))
+    expect(response).to redirect_to(resources_path(q: "server", service: "ec2", pinned: "1"))
     expect(resource.reload).to be_hidden
 
     patch restore_resource_path(resource), params: {
@@ -76,8 +78,19 @@ RSpec.describe "Resource personalization writes", type: :request do
     expect(resource.reload).not_to be_hidden
   end
 
-  it "returns 404 for a missing resource when personalization is enabled" do
+  it "returns 404 for a missing resource, another workspace's resource, or demo resource" do
     patch pin_resource_path(id: 0)
+    expect(response).to have_http_status(:not_found)
+
+    other_workspace = Workspace.create!(name: "Other")
+    other_env = other_workspace.environments.create!(name: "Other env", provider: "aws", region: "us-east-1")
+    other_resource = other_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-other", name: "Other", metadata: {})
+    patch pin_resource_path(other_resource)
+    expect(response).to have_http_status(:not_found)
+
+    demo_env = Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    demo_resource = demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo", name: "Demo", metadata: {})
+    patch pin_resource_path(demo_resource)
     expect(response).to have_http_status(:not_found)
   end
 

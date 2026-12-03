@@ -14,7 +14,7 @@ class ResourcesControllerTest < ActionDispatch::IntegrationTest
       assert_select "th", text: "ID", count: 0
       assert_select "th", text: "Status", count: 0
       assert_select ".inventory-category", count: Resource::CATEGORIES.size
-      assert_select "a[href=?]", root_path, text: "Back to overview"
+      assert_select "a[href=?]", root_path(environment_id: environments(:course_development).id), text: "Back to overview"
     end
   end
 
@@ -57,18 +57,24 @@ class ResourcesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "index includes resources across environments with the dashboard AWS scope" do
+  test "index scopes resources to the selected environment" do
     resource = resources(:web_server).dup
     resource.environment = environments(:course_testing)
     resource.name = "Another environment server"
     resource.save!
 
-    get resources_url
+    get resources_url, params: { environment_id: environments(:course_development).id }
 
     assert_response :success
-    assert_select "tbody tr", count: Resource.where(provider: "aws").count
-    assert_select "tbody th", resource.name
+    assert_select "tbody tr", count: environments(:course_development).resources.where(provider: "aws").count
     assert_select "tbody th", resources(:assets_bucket).name
+    assert_select "tbody th", text: resource.name, count: 0
+
+    get resources_url, params: { environment_id: environments(:course_testing).id }
+
+    assert_response :success
+    assert_select "tbody tr", count: 1
+    assert_select "tbody th", resource.name
   end
 
   test "empty filters show a helpful message instead of a table" do
