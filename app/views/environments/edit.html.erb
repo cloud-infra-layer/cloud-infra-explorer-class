@@ -1,0 +1,11 @@
+<% content_for :title, "Edit Account | Cloud Infrastructure Explorer" %>
+
+<section class="content-panel">
+  <h1>Edit <%= @environment.name %></h1>
+
+  <%= render "form",
+        environment: @environment,
+        trusted_account_id: @trusted_account_id,
+        read_only_policy_json: @read_only_policy_json,
+        submit_label: "Save Changes" %>
+</section>

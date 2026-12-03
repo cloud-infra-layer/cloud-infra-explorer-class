@@ -1,0 +1,57 @@
+<% content_for :title, "Cloud Accounts | Cloud Infrastructure Explorer" %>
+
+<section class="content-panel">
+  <div class="section-header-row section-header-row--actions-only">
+    <%= link_to "Connect Account", new_environment_path, class: "inventory-button" %>
+  </div>
+
+  <% if flash[:notice].present? %>
+    <div class="toast-popup toast-popup--notice" role="status" data-controller="toast" data-toast-auto-dismiss-value="true">
+      <div class="toast-popup-body"><%= flash[:notice] %></div>
+      <button type="button" class="toast-close" aria-label="Dismiss notification" data-action="toast#close">&times;</button>
+    </div>
+  <% end %>
+  <% if flash[:alert].present? %>
+    <div class="toast-popup toast-popup--alert" role="alert" data-controller="toast">
+      <div class="toast-popup-body"><%= flash[:alert] %></div>
+      <button type="button" class="toast-close" aria-label="Dismiss alert" data-action="toast#close">&times;</button>
+    </div>
+  <% end %>
+
+  <% if @environments.empty? %>
+    <div class="empty-accounts-state">
+      <p>Your overview currently displays the read-only <strong>Sample Environment</strong> dataset until you connect an account.</p>
+    </div>
+  <% else %>
+    <div class="environment-list">
+      <% @environments.each do |environment| %>
+        <article class="environment-card">
+          <div class="environment-card-main">
+            <h2><%= environment.name %></h2>
+            <p class="environment-meta">
+              <span><%= provider_label(environment.provider) %></span>
+              <span>·</span>
+              <span>Account ID: <strong><%= environment.aws_account_id || "Unverified" %></strong></span>
+              <span>·</span>
+              <span title="<%= environment.scan_regions.join(', ') %>"><%= pluralize(environment.scan_regions.size, "enabled region") %></span>
+              <span>·</span>
+              <span class="connection-badge connection-badge--<%= environment.connection_status %>">
+                <%= environment.connection_status.capitalize %>
+              </span>
+            </p>
+            <% if environment.last_connection_error.present? %>
+              <p class="auth-alert"><%= environment.last_connection_error %></p>
+            <% end %>
+          </div>
+          <div class="environment-card-actions">
+            <%= link_to "View Overview", dashboard_path(environment_id: environment.id), class: "cost-chart-range" %>
+            <%= link_to "Edit", edit_environment_path(environment), class: "cost-chart-range" %>
+            <%= button_to "Disconnect", environment_path(environment), method: :delete,
+                  class: "cost-chart-range cost-chart-range--danger",
+                  form: { data: { turbo: false, turbo_confirm: "Disconnect #{environment.name} and remove its cached inventory?" } } %>
+          </div>
+        </article>
+      <% end %>
+    </div>
+  <% end %>
+</section>

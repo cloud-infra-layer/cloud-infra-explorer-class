@@ -1,0 +1,49 @@
+<div class="onboarding-layout">
+  <div class="onboarding-instructions">
+    <h2>AWS IAM Console Setup (<code>IAM → Roles → Create role</code>)</h2>
+
+    <ol class="setup-steps">
+      <li>
+        <strong>Select trusted entity:</strong> In the IAM Console, select <strong>AWS account</strong>, choose <strong>Another AWS account</strong>, enter Account ID <code><%= trusted_account_id || "<APP_ACCOUNT_ID>" %></code>, check <strong>Require external ID</strong>, and enter <code><%= environment.external_id %></code>.
+      </li>
+
+      <li>
+        <strong>Add read-only permissions:</strong> Click <strong>Next</strong>, then either attach the AWS-managed <code>ReadOnlyAccess</code> policy, or click <strong>Create policy</strong> → <strong>JSON</strong> tab, paste the minimal policy below, save it, and attach it to your role. Also ensure <strong>Cost Explorer</strong> is enabled in <strong>AWS Billing and Cost Management</strong> to view monthly spend trends.
+        <pre class="policy-code"><code><%= read_only_policy_json %></code></pre>
+      </li>
+
+      <li>
+        <strong>Create role and copy ARN:</strong> Enter a role name (for example <code>CloudInfraExplorerReadOnly</code>), click <strong>Create role</strong>, open the created role, and paste its <strong>ARN</strong> below. Enabled regions and available services are detected automatically.
+      </li>
+    </ol>
+  </div>
+
+  <%= form_with model: environment, class: "account-form", data: { turbo: false } do |form| %>
+    <%= form.hidden_field :external_id %>
+
+    <% if environment.errors.any? %>
+      <div class="auth-alert" role="alert">
+        <ul>
+          <% environment.errors.full_messages.each do |message| %>
+            <li><%= message %></li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+
+    <div class="form-field">
+      <%= form.label :name, "Account label" %>
+      <%= form.text_field :name, required: true, placeholder: "e.g., Production or Staging" %>
+    </div>
+
+    <div class="form-field">
+      <%= form.label :role_arn, "IAM Role ARN" %>
+      <%= form.text_field :role_arn, required: true, placeholder: "arn:aws:iam::123456789012:role/CloudInfraExplorerReadOnly" %>
+    </div>
+
+    <div class="form-actions">
+      <%= form.submit submit_label, class: "inventory-button" %>
+      <%= link_to "Cancel", environments_path, class: "cost-chart-range" %>
+    </div>
+  <% end %>
+</div>
