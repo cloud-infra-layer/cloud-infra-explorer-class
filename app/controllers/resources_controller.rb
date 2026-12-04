@@ -26,7 +26,7 @@ class ResourcesController < ApplicationController
     @category_filter_active = category_filter_active?
     @selected_region = params[:region].is_a?(String) ? params[:region].strip.presence : nil
     @pinned_only = params[:pinned].to_s.in?(%w[1 true])
-    @personalization_enabled = personalization_enabled? && !@demo_mode
+    @personalization_enabled = personalization_enabled?
     @page_title = "Inventory"
 
     base_scope = @connected_environment ? @connected_environment.resources.where(provider: "aws") : Resource.none
@@ -42,10 +42,21 @@ class ResourcesController < ApplicationController
     end
 
     @resources = @resources.where(region: @selected_region) if @selected_region.present?
-    @resources = @resources.visible if @visibility == "visible"
-    @resources = @resources.hidden if @visibility == "hidden"
-    @resources = @resources.where(pinned: true) if @pinned_only
-    @resources = @resources.search(@query).pinned_first
+    if @demo_mode
+      pinned_ids = demo_pinned_ids
+      hidden_ids = demo_hidden_ids
+      @resources = exclude_demo_hidden(@resources) if @visibility == "visible"
+      @resources = (hidden_ids.any? ? @resources.where(id: hidden_ids) : @resources.none) if @visibility == "hidden"
+      @resources = (pinned_ids.any? ? @resources.where(id: pinned_ids) : @resources.none) if @pinned_only
+      @resources = @resources.includes(:environment).search(@query).to_a.sort_by do |resource|
+        [ pinned_ids.include?(resource.id) ? 0 : 1, resource.name.to_s.downcase, resource.resource_id.to_s ]
+      end
+    else
+      @resources = @resources.visible if @visibility == "visible"
+      @resources = @resources.hidden if @visibility == "hidden"
+      @resources = @resources.where(pinned: true) if @pinned_only
+      @resources = @resources.includes(:environment).search(@query).pinned_first
+    end
   end
 
   def pin
@@ -77,12 +88,28 @@ class ResourcesController < ApplicationController
   end
 
   def update_personalization(attribute, value, message)
-    resource = Resource.joins(:environment)
+    live_resource = Resource.joins(:environment)
       .where(environments: { workspace_id: current_workspace.id, demo: false })
-      .find(params[:id])
-    # Only the action's one field is writable; request attributes are never assigned.
-    resource.update!(attribute => value)
+      .find_by(id: params[:id])
+
+    if live_resource
+      # Only the action's one field is writable; request attributes are never assigned.
+      live_resource.update!(attribute => value)
+    elsif workspace_live_environments.empty? &&
+        (demo_resource = Resource.joins(:environment).where(environments: { demo: true }).find_by(id: params[:id]))
+      update_demo_session_personalization(demo_resource.id, attribute, value)
+    else
+      raise ActiveRecord::RecordNotFound
+    end
+
     redirect_to resources_path(listing_filters), status: :see_other, notice: message
+  end
+
+  def update_demo_session_personalization(resource_id, attribute, value)
+    key = attribute == :pinned ? :demo_pinned_ids : :demo_hidden_ids
+    ids = Array(session[key]).map(&:to_i)
+    value ? ids |= [ resource_id ] : ids.delete(resource_id)
+    session[key] = ids
   end
 
   def selected_categories

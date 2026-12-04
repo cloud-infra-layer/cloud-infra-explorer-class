@@ -7,7 +7,8 @@ class ApplicationController < ActionController::Base
 
   before_action :require_authentication
 
-  helper_method :current_user, :current_workspace, :user_signed_in?, :current_environment, :multiple_live_environments?
+  helper_method :current_user, :current_workspace, :user_signed_in?, :current_environment,
+    :multiple_live_environments?, :resource_pinned?, :resource_hidden?
 
   private
 
@@ -52,6 +53,27 @@ class ApplicationController < ActionController::Base
     return nil unless user_signed_in?
 
     @connected_environment ||= resolve_selected_environment(params[:environment_id])
+  end
+
+  def demo_pinned_ids
+    Array(session[:demo_pinned_ids]).map(&:to_i).uniq
+  end
+
+  def demo_hidden_ids
+    Array(session[:demo_hidden_ids]).map(&:to_i).uniq
+  end
+
+  def resource_pinned?(resource)
+    resource.environment&.demo? ? demo_pinned_ids.include?(resource.id) : resource.pinned?
+  end
+
+  def resource_hidden?(resource)
+    resource.environment&.demo? ? demo_hidden_ids.include?(resource.id) : resource.hidden?
+  end
+
+  def exclude_demo_hidden(scope)
+    hidden_ids = demo_hidden_ids
+    hidden_ids.any? ? scope.where.not(id: hidden_ids) : scope
   end
 
   def resolve_selected_environment(requested_id = params[:environment_id])

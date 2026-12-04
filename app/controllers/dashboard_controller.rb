@@ -23,7 +23,8 @@ class DashboardController < ApplicationController
     @cost_permission_denied = @denied_types.include?("cost")
 
     visible = if @connected_environment
-      @connected_environment.resources.where(provider: "aws", service: Resource::SERVICES).visible
+      scope = @connected_environment.resources.where(provider: "aws", service: Resource::SERVICES)
+      @demo_mode ? exclude_demo_hidden(scope) : scope.visible
     else
       Resource.none
     end
@@ -111,7 +112,7 @@ class DashboardController < ApplicationController
 
     snapshots = environment.cost_snapshots
       .where(granularity: "MONTHLY")
-      .order(:period_start, :service_code)
+      .order(:period_start, :period_end, :service_code)
       .to_a
 
     return { periods: [], series: [], range: range } if snapshots.empty?

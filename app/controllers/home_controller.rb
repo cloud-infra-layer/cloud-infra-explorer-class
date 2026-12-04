@@ -1,6 +1,12 @@
 class HomeController < ApplicationController
   def index
     environment = resolve_selected_environment
-    @resource_counts = environment ? environment.resources.where(provider: "aws").group(:service).count : {}
+    @resource_counts = if environment
+      scope = environment.resources.where(provider: "aws")
+      scope = exclude_demo_hidden(scope) if environment.demo?
+      scope.group(:service).count
+    else
+      {}
+    end
   end
 end

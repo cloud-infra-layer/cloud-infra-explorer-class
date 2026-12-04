@@ -78,7 +78,8 @@ RSpec.describe "Resource personalization writes", type: :request do
     expect(resource.reload).not_to be_hidden
   end
 
-  it "returns 404 for a missing resource, another workspace's resource, or demo resource" do
+  it "returns 404 for a missing resource, another workspace's resource, or demo resource while live" do
+    environment
     patch pin_resource_path(id: 0)
     expect(response).to have_http_status(:not_found)
 
@@ -92,6 +93,39 @@ RSpec.describe "Resource personalization writes", type: :request do
     demo_resource = demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo", name: "Demo", metadata: {})
     patch pin_resource_path(demo_resource)
     expect(response).to have_http_status(:not_found)
+  end
+
+  it "stores pin and hide state only in session when the workspace is in Demo Mode" do
+    environment.destroy!
+    demo_env = Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    demo_web = demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo-web", name: "Alpha Web", metadata: {})
+    demo_other = demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo-other", name: "Aaa Other", metadata: {})
+
+    patch pin_resource_path(demo_web)
+    expect(response).to have_http_status(:see_other)
+    expect(demo_web.reload).to have_attributes(pinned: false, hidden: false)
+
+    get resources_path
+    doc = Nokogiri::HTML(response.body)
+    names = doc.css("tbody tr th").map { |cell| cell.text.strip }
+    expect(names).to eq([ "Alpha Web", "Aaa Other" ])
+
+    patch hide_resource_path(demo_web)
+    expect(demo_web.reload).to have_attributes(pinned: false, hidden: false)
+
+    get dashboard_path
+    compute_count = Nokogiri::HTML(response.body)
+      .at_css("a.category-card[href='#{resources_path(category: 'compute')}'] .resource-count").text.strip
+    expect(compute_count).to eq("1 resource")
+
+    get resources_path(visibility: "hidden")
+    expect(Nokogiri::HTML(response.body).css("tbody tr th").map { |c| c.text.strip }).to eq([ "Alpha Web" ])
+
+    patch restore_resource_path(demo_web)
+    patch unpin_resource_path(demo_web)
+    get resources_path(visibility: "visible")
+    expect(Nokogiri::HTML(response.body).css("tbody tr th").map { |c| c.text.strip }).to eq([ "Aaa Other", "Alpha Web" ])
+    expect(demo_other.reload).to have_attributes(pinned: false, hidden: false)
   end
 
   it "keeps resource reads available when personalization is disabled" do

@@ -15,9 +15,11 @@
     </thead>
     <tbody>
       <% resources.each do |resource| %>
-        <% row_classes = [ "resource-row" ]
-           row_classes << "resource-row--pinned" if resource.pinned?
-           row_classes << "resource-row--hidden" if resource.hidden?
+        <% pinned = resource_pinned?(resource)
+           hidden = resource_hidden?(resource)
+           row_classes = [ "resource-row" ]
+           row_classes << "resource-row--pinned" if pinned
+           row_classes << "resource-row--hidden" if hidden
            entries = resource_metadata_entries(resource) %>
         <tr class="<%= row_classes.join(" ") %>">
           <th scope="row"><%= resource.name %></th>
@@ -47,8 +49,8 @@
           <% if personalization_enabled %>
             <td>
               <div class="resource-actions">
-                <% unless resource.hidden? %>
-                  <% if resource.pinned? %>
+                <% unless hidden %>
+                  <% if pinned %>
                     <%= button_to unpin_resource_path(resource), method: :patch, params: listing_filters,
                           class: "icon-action icon-action--pin is-active",
                           form: { data: { turbo: false } },
