@@ -723,7 +723,7 @@ Cost data is **not** stored as `Resource` rows. Normalized cost records:
 `CloudProvider::Adapter#list_costs` returns `{ costs:, errors: }` using Cost Explorer
 `GetCostAndUsage` grouped by `SERVICE`. `CostSync` upserts `CostSnapshot` rows for an
 `Environment` using identity
-`period_start + period_end + granularity + service_code`.
+`period_start + granularity + service_code` (updating `amount` and `period_end` in place during mid-month refreshes).
 
 Demo `Sample Environment` remains `us-east-1` and does not need to match the live sandbox region.
 
@@ -754,12 +754,13 @@ optional `category`, `visibility` (`all`|`visible`|`hidden`), and `pinned` filte
 - **Cloud connections (`Environment`):**
   Non-demo environments belong to a `Workspace` and store `aws_account_id`, `role_arn`, `external_id`, `enabled_regions` (`jsonb`), `connection_status`, and `last_cost_synced_at`.
 - **Demo isolation:**
-  The seeded `"Sample Environment"` environment (`demo: true`, `workspace_id: nil`) is displayed read-only only when a workspace has zero connected live accounts.
+  The seeded `"Sample Environment"` environment (`demo: true`, `workspace_id: nil`) is displayed when a workspace has zero connected live accounts. Pin and hide actions in Demo Mode persist only in the user's HTTP session (`session[:demo_pinned_ids]`, `session[:demo_hidden_ids]`) without mutating PostgreSQL demo records.
 
 ## 8.2 Cross-Account Credentials & Account-Wide Discovery
-- `CloudProvider::AwsCredentials` assumes customer read-only IAM roles via `sts:AssumeRole` with persistent per-workspace `sts:ExternalId` (defaulting STS control-plane calls to `ENV["AWS_REGION"]` / `"us-east-1"`, see `config/aws/cloudformation-readonly-role.yaml` and `config/aws/read-only-policy.json`).
+- `CloudProvider::AwsCredentials` assumes customer read-only IAM roles via `sts:AssumeRole` with server-enforced per-workspace `sts:ExternalId` (user-supplied `external_id` params are ignored, and editing an account's `role_arn` re-verifies STS and rejects cross-account swaps; STS control-plane calls default to `ENV["AWS_REGION"]` / `"us-east-1"`, see `config/aws/cloudformation-readonly-role.yaml` and `config/aws/read-only-policy.json`). When `SANDBOX_DEMO_ROLE_ARN` and `SANDBOX_DEMO_EXTERNAL_ID` are set, `CloudProvider::AwsCredentials` substitutes `SANDBOX_DEMO_EXTERNAL_ID` only for exact `SANDBOX_DEMO_ROLE_ARN` matches during STS calls without storing it in PostgreSQL or rendering it in HTML views.
 - `ScanCoordinator` executes account-wide discovery (`account_wide: true`, `regions: environment.scan_regions`):
   - `ec2`, `rds`, and `bedrock` run concurrently across each enabled region (`ec2:DescribeRegions`), tolerating region-scoped SCP denials whenever at least one region succeeds while still surfacing service-wide permission denials cleanly.
+  - Reconciliation (`reconcile: true`) is scoped strictly to regions that verified cleanly in `verified_regions`, so denied regions never wipe previously stored inventory or team pin/hide curation.
   - `s3` runs once per account (`filter_s3_region: false`), prioritizing regions proven accessible by EC2/RDS before fallback candidates and recording each bucket's `bucket_region`.
   - `CloudProvider::Adapter` batches CloudWatch metrics with `get_metric_data`, limits Bedrock discovery to custom models, provisioned throughputs, and CloudWatch-invoked foundation models, and maps AWS `AccessDenied` / `UnauthorizedOperation` errors to safe permission-denied messages so Overview surfaces `"No read access"` instead of `"0 resources"`.
-- `EnvironmentScanJob` runs scans asynchronously via `Solid Queue` (`SOLID_QUEUE_IN_PUMA=true`) while the dashboard locks the refresh control (`Scanning…`), polls until completion, shows a transient centered toast notification, reconciles stale resources for services that completed cleanly (`reconcile: true`), and syncs `MONTHLY` Cost Explorer snapshots via `CostSync` subject to a 12-hour cooldown (`sync_costs: true`).
+- `EnvironmentScanJob` runs scans asynchronously via `Solid Queue` (`SOLID_QUEUE_IN_PUMA=true`) guarded by a partial unique DB index on `scans` (`WHERE status = 'running'`), while the dashboard locks the refresh control (`Scanning…`), polls until completion, shows a transient centered toast notification, and syncs `MONTHLY` Cost Explorer snapshots via `CostSync` subject to a 12-hour cooldown (`sync_costs: true`).

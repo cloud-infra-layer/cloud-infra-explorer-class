@@ -22,7 +22,7 @@ The project is being developed by a four-person team for Columbia University's C
 ### What to try on Heroku
 
 1. Open the deployment link above and sign in with **Google** or **GitHub**.
-2. In **Demo Mode** (`Sample Environment`), review **Overview** category cards and the **Cost Explorer** chart (try the time ranges), or open **Inventory** to search and filter across categories and regions.
+2. In **Demo Mode** (`Sample Environment`), review **Overview** category cards and the **Cost Explorer** chart (try the time ranges), or open **Inventory** to search, filter, and test pin/hide/restore within your session.
 3. To inspect live AWS infrastructure, open **Cloud Accounts**, create a read-only IAM role in your AWS account using the displayed **Account ID**, **External ID**, and read-only policy, then submit the Role ARN to run an async multi-region and Cost Explorer scan.
 
 ## Project Overview
@@ -178,33 +178,77 @@ The application's default development configuration uses local PostgreSQL. Produ
 
 To note: The codebase utilizes ```nulls_not_distinct: true``` and ```NULLS NOT DISTINCT```, and they were only introduced starting from postgresql 15.
 
-### 5. Initialize the database
+### 5. Initialize and seed the database
 
 Run:
 
 ```bash
 bin/rails db:prepare
+bin/rails db:seed
 ```
 
-This creates or prepares the local database and loads the database schema.
+`db:prepare` creates the local database and loads the schema. `db:seed` loads fictional `us-east-1` resources and monthly spend snapshots into the read-only `Sample Environment` for Demo Mode (no AWS credentials required; rerunning seeds is idempotent while keeping Demo Mode pin/hide changes isolated to each user's HTTP session).
 
-### 6. Start the application
+### 6. Configure OAuth and AWS (Optional for Live Accounts)
 
-Run:
+To run with only Demo Mode (`Sample Environment`), only OAuth credentials (or local test helpers) are needed. To enable live cross-account AWS scanning locally or on Heroku, configure the following environment variables:
+
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: Google OAuth2 app credentials (`/auth/google_oauth2/callback`)
+- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth app credentials (`/auth/github/callback`)
+- `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_APP_PRINCIPAL_ARN` / `AWS_REGION=us-east-1` / `AWS_STS_REGIONAL_ENDPOINTS=regional`: Internal host IAM user credentials allowed to call `sts:AssumeRole` on user-connected read-only roles
+- `SANDBOX_DEMO_ROLE_ARN` / `SANDBOX_DEMO_EXTERNAL_ID` (optional): Shared read-only sandbox role ARN and server-side External ID so evaluators without an AWS account can paste `SANDBOX_DEMO_ROLE_ARN` on `/environments/new` without matching their random workspace External ID
+- `SOLID_QUEUE_IN_PUMA=true`: Runs `Solid Queue` background scan workers inside the `web` process
+- `ENABLE_RESOURCE_PERSONALIZATION=true`: Enables pin/unpin/hide/restore actions (PostgreSQL-backed on live accounts; session-only in Demo Mode)
+- `ENABLE_MANUAL_SCANS=true`: Enables background resource and cost scans (`ScansController` + `EnvironmentScanJob`)
+
+#### Internal Setup (App Host IAM User, One-Time Operator Step)
+
+End users never create an IAM user or access keys. Only the app operator provisions one minimal IAM user for the Rails/Heroku server:
+
+1. In **AWS IAM → Users → Create user**, create `cloud-infra-explorer-app` with **no Console login**.
+2. Attach a minimal inline policy granting **only** `sts:AssumeRole` (`Resource: "*"`) and zero direct EC2/S3/RDS/Cost permissions.
+3. Under **Security credentials → Access keys → Create access key** (**Application running outside AWS**), generate `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+4. Set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_APP_PRINCIPAL_ARN=arn:aws:iam::<APP_ACCOUNT_ID>:user/cloud-infra-explorer-app`, `AWS_REGION=us-east-1`, and `AWS_STS_REGIONAL_ENDPOINTS=regional` in Heroku Config Vars (or your local shell).
+5. *(Optional for evaluators without an AWS account)* Create a shared read-only role `CloudInfraExplorerReadOnly` in the team sandbox trusting `AWS_APP_PRINCIPAL_ARN` with a chosen secret `sts:ExternalId`, and set `SANDBOX_DEMO_ROLE_ARN` and `SANDBOX_DEMO_EXTERNAL_ID` on the server.
+
+#### External Setup (Customer / Tester Read-Only IAM Role)
+
+Any end user connecting an AWS account follows the instructions displayed on `/environments/new`:
+
+1. Open **AWS Console → IAM → Roles → Create role**.
+2. Choose **AWS account → Another AWS account**, enter the server's **Account ID** displayed on `/environments/new`, check **Require external ID**, and paste the workspace's **External ID**.
+3. Attach AWS-managed `ReadOnlyAccess` or create a custom JSON policy using `config/aws/read-only-policy.json` (or deploy `config/aws/cloudformation-readonly-role.yaml`), and ensure **Cost Explorer** is enabled in **AWS Billing and Cost Management** for spend trends.
+4. Name the role (e.g., `CloudInfraExplorerReadOnly`), click **Create role**, and paste the role's **ARN** into `/environments/new`.
+
+Missing feature flags return `404` and hide the corresponding controls. Rails CSRF protection remains enforced on all write forms, and hidden inventory is a presentation preference rather than an access-control boundary.
+
+### 7. Start the application
+
+Export any required variables (for example, local OAuth app keys pointing to `http://localhost:3000/auth/google_oauth2/callback` and `http://localhost:3000/auth/github/callback`, plus your internal IAM user keys and feature flags if testing live scans), then start Rails:
 
 ```bash
+export GOOGLE_CLIENT_ID="your-google-client-id"
+export GOOGLE_CLIENT_SECRET="your-google-client-secret"
+export GITHUB_CLIENT_ID="your-github-client-id"
+export GITHUB_CLIENT_SECRET="your-github-client-secret"
+
+# Optional: needed for live AWS scanning
+export AWS_ACCESS_KEY_ID="your-app-user-key-id"
+export AWS_SECRET_ACCESS_KEY="your-app-user-secret"
+export AWS_APP_PRINCIPAL_ARN="arn:aws:iam::<APP_ACCOUNT_ID>:user/cloud-infra-explorer-app"
+export AWS_REGION="us-east-1"
+export AWS_STS_REGIONAL_ENDPOINTS="regional"
+
+export SOLID_QUEUE_IN_PUMA="true"
+export ENABLE_MANUAL_SCANS="true"
+export ENABLE_RESOURCE_PERSONALIZATION="true"
+
 bin/rails server
 ```
 
-Open:
+Open http://localhost:3000 in your browser. Stop the server with `Ctrl+C`.
 
-http://localhost:3000
-
-You should see the Rails application running.
-
-Stop the server by pressing `Ctrl+C`.
-
-### 7. Run tests
+### 8. Run tests
 
 RSpec is the primary testing focus for course evaluation and new regression
 coverage. Existing Minitest tests remain supplementary regression coverage;
@@ -419,77 +463,6 @@ bin/rails server -p 3001
 ```
 
 Then open http://localhost:3001.
-
-## Demo inventory and dashboard
-
-After preparing the development database, load fictional resources with:
-
-```bash
-bin/rails db:seed
-```
-
-Open `/` or `/dashboard` on the running Rails server to view seeded multi-service
-inventory and monthly cost trends for the `Sample Environment` demo. Loading seeds
-and viewing the dashboard do not call AWS or require AWS credentials.
-
-The `Sample Environment` uses fictional `us-east-1` resources and cost
-snapshots. It is separate from the team's live `us-east-2` sandbox. Cost Explorer
-follows the selected environment (sibling environments do not share chart data).
-Rerunning seeds refreshes demo records while preserving their database IDs and
-unrelated inventory. Keep the demo environment's name, provider, and region
-stable; changing them can create another demo environment. Manual edits to seeded
-resource attributes are overwritten on the next seed run.
-
-The dashboard reads stored records. Running the adapter or
-`script/verify_resources.rb` alone returns discovery results without saving them;
-the implemented ScanCoordinator workflow persists both inventory and scan history.
-
-**Iteration 3 / Heroku configuration environment variables:**
-
-- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: Google OAuth2 app credentials (`/auth/google_oauth2/callback`)
-- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth app credentials (`/auth/github/callback`)
-- `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_APP_PRINCIPAL_ARN` / `AWS_STS_REGIONAL_ENDPOINTS=regional`: Host IAM identity allowed to call `sts:AssumeRole` on user-connected read-only roles
-- `SOLID_QUEUE_IN_PUMA=true`: Runs `Solid Queue` background scan workers inside the single `web` dyno
-- `ENABLE_RESOURCE_PERSONALIZATION=true`: Enables pin/unpin/hide/restore actions on live workspace accounts
-- `ENABLE_MANUAL_SCANS=true`: Enables background resource & cost scans (`ScansController` + `EnvironmentScanJob`)
-
-To exercise live OAuth login and AWS sandbox scanning locally:
-
-1. Create local OAuth apps pointing to `http://localhost:3000/auth/github/callback` and `http://localhost:3000/auth/google_oauth2/callback`.
-2. Sign in to the team sandbox via AWS CLI (`docs/aws-setup.md`):
-   ```bash
-   aws login --profile cloud-explorer-setup --region us-east-2
-   aws sts get-caller-identity --profile cloud-explorer-source
-   ```
-   Note that `aws sts get-caller-identity` prints an `sts:assumed-role` session ARN, while IAM role trust policies require the underlying IAM role ARN (`arn:aws:iam::821058455060:role/managed/AccountFullAccessRole`).
-3. Export the required environment variables in the same shell before booting Rails:
-   ```bash
-   export GOOGLE_CLIENT_ID="your-google-client-id"
-   export GOOGLE_CLIENT_SECRET="your-google-client-secret"
-   export GITHUB_CLIENT_ID="your-github-client-id"
-   export GITHUB_CLIENT_SECRET="your-github-client-secret"
-
-   export AWS_PROFILE="cloud-explorer-source"
-   export AWS_STS_REGIONAL_ENDPOINTS="regional"
-   export AWS_APP_PRINCIPAL_ARN="arn:aws:iam::821058455060:role/managed/AccountFullAccessRole"
-
-   export SOLID_QUEUE_IN_PUMA="true"
-   export ENABLE_MANUAL_SCANS="true"
-   export ENABLE_RESOURCE_PERSONALIZATION="true"
-
-   bin/rails server
-   ```
-4. In the AWS IAM Console (`821058455060`), create a role (e.g. `CloudInfraExplorerReadOnly`) trusting `AWS_APP_PRINCIPAL_ARN` with the `ExternalId` shown on `/environments/new`, attach `config/aws/read-only-policy.json` (or `ReadOnlyAccess`), ensure Cost Explorer is enabled in AWS Billing if testing spend charts, and paste the Role ARN into the form.
-
-Missing flags disable those endpoints (404 / UI hidden). Rails CSRF protection
-remains enabled on write forms. Hidden state is a presentation preference, not an
-access-control boundary.
-
-## Development Status
-
-Iteration 3 delivers OAuth authentication (`Google` / `GitHub`), workspace isolation, read-only `Sample Environment` Demo Mode onboarding, cross-account AWS IAM role connection (`sts:AssumeRole` + `ExternalId`), asynchronous multi-region & Cost Explorer discovery via `Solid Queue`, category-based inventory browsing/search, and workspace-scoped pin/hide/restore curation.
-
-Automated RSpec, Minitest, Cucumber, and browser system suites cover OAuth sign-in, account onboarding, workspace isolation, Cost Explorer, search/personalization, and async scan controls with stubbed/mocked AWS SDK responses. Live AWS sandbox connectivity is verified separately from automated CI.
 
 ## Team
 

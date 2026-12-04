@@ -1,6 +1,25 @@
 # AWS development setup and sandbox testing
 
-Use the team sandbox account `821058455060` in `us-east-2` (Ohio). The adapter accepts other regions, but these profiles, policies, and test-resource instructions are specific to our sandbox.
+Use the team sandbox account `821058455060` in `us-east-2` (Ohio). The adapter discovers enabled regions automatically while tolerating region-scoped SCP restrictions.
+
+## App Host vs. External Customer Setup
+
+Cross-account connections use two separate IAM identities:
+
+1. **Internal setup (App host IAM user, configured once by operators):**
+   - Create an IAM user `cloud-infra-explorer-app` with **no console password** and an inline policy allowing only `sts:AssumeRole` on `Resource: "*"`.
+   - Create an access key (`Application running outside AWS`).
+   - Configure `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_APP_PRINCIPAL_ARN`, `AWS_REGION=us-east-1`, and `AWS_STS_REGIONAL_ENDPOINTS=regional` on Heroku or in your local environment.
+   - To let evaluators without an AWS account connect to a pre-created read-only sandbox role (`SANDBOX_DEMO_ROLE_ARN`), also set `SANDBOX_DEMO_ROLE_ARN` and `SANDBOX_DEMO_EXTERNAL_ID` on the server matching that sandbox role's trust policy `sts:ExternalId`.
+2. **External setup (Customer or tester read-only IAM role):**
+   - End users never create an IAM user or access keys.
+   - Using the instructions on `/environments/new`, they create one IAM role (`CloudInfraExplorerReadOnly`, or deploy `config/aws/cloudformation-readonly-role.yaml`) trusting `Another AWS account` with the server's Account ID and their workspace External ID, attach `ReadOnlyAccess` or `config/aws/read-only-policy.json`, enable Cost Explorer in AWS Billing, and submit the Role ARN.
+
+---
+
+## Local CLI Verification & Test Resource Scripts
+
+The sections below cover local AWS CLI profiles for running `script/verify_resources.rb` and provisioning temporary test resources directly from the terminal.
 
 | Profile | Purpose |
 |---|---|
