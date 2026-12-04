@@ -77,4 +77,45 @@ RSpec.describe CloudProvider::AwsCredentials do
     expect(creds).to be_a(Aws::AssumeRoleCredentials)
     expect(observed_regions).to eq([ "us-east-1" ])
   end
+
+  it "substitutes SANDBOX_DEMO_EXTERNAL_ID only for exact SANDBOX_DEMO_ROLE_ARN matches" do
+    sandbox_arn = "arn:aws:iam::821058455060:role/CloudInfraExplorerReadOnly"
+    customer_arn = "arn:aws:iam::111111111111:role/CustomerReadOnly"
+    prev_arn = ENV["SANDBOX_DEMO_ROLE_ARN"]
+    prev_ext = ENV["SANDBOX_DEMO_EXTERNAL_ID"]
+    ENV["SANDBOX_DEMO_ROLE_ARN"] = sandbox_arn
+    ENV["SANDBOX_DEMO_EXTERNAL_ID"] = "secret-sandbox-external-id"
+
+    observed_external_ids = []
+    sts_client.stub_responses(:assume_role, ->(context) {
+      observed_external_ids << context.params[:external_id]
+      {
+        credentials: {
+          access_key_id: "ASIAEXAMPLE",
+          secret_access_key: "secret",
+          session_token: "token",
+          expiration: Time.now + 3600
+        }
+      }
+    })
+    identity_client.stub_responses(:get_caller_identity, account: "821058455060", arn: "arn:aws:sts::821058455060:assumed-role/CloudInfraExplorerReadOnly/verify")
+    ec2_client.stub_responses(:describe_regions, regions: [ { region_name: "us-east-2" } ])
+
+    expect(resolver.verify(role_arn: sandbox_arn, external_id: "random-workspace-ext")).to include(ok: true)
+    expect(resolver.verify(role_arn: customer_arn, external_id: "random-workspace-ext")).to include(ok: true)
+
+    env = Struct.new(:id, :role_arn, :external_id, :connected_role?, :scan_regions).new(
+      9, sandbox_arn, "random-workspace-ext", true, %w[us-east-2]
+    )
+    resolver.for_environment(env)
+
+    expect(observed_external_ids).to eq([
+      "secret-sandbox-external-id",
+      "random-workspace-ext",
+      "secret-sandbox-external-id"
+    ])
+  ensure
+    prev_arn.nil? ? ENV.delete("SANDBOX_DEMO_ROLE_ARN") : ENV["SANDBOX_DEMO_ROLE_ARN"] = prev_arn
+    prev_ext.nil? ? ENV.delete("SANDBOX_DEMO_EXTERNAL_ID") : ENV["SANDBOX_DEMO_EXTERNAL_ID"] = prev_ext
+  end
 end

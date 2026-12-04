@@ -34,7 +34,7 @@ module CloudProvider
       sts_region = resolve_sts_region(region)
       assume_role_credentials(
         role_arn: environment.role_arn,
-        external_id: environment.external_id,
+        external_id: resolved_external_id(role_arn: environment.role_arn, external_id: environment.external_id),
         session_name: "cloud-infra-explorer-#{environment.id || 'env'}",
         region: sts_region
       )
@@ -42,14 +42,14 @@ module CloudProvider
 
     def verify(role_arn:, external_id:, region: "us-east-1")
       cleaned_arn = role_arn.to_s.strip
-      cleaned_external_id = external_id.to_s.strip
-      unless cleaned_arn.match?(Environment::ROLE_ARN_FORMAT) && !cleaned_external_id.empty?
+      effective_external_id = resolved_external_id(role_arn: cleaned_arn, external_id: external_id).to_s.strip
+      unless cleaned_arn.match?(Environment::ROLE_ARN_FORMAT) && !effective_external_id.empty?
         return failure("invalid_role_arn")
       end
 
       credentials = assume_role_credentials(
         role_arn: cleaned_arn,
-        external_id: cleaned_external_id,
+        external_id: effective_external_id,
         session_name: "cloud-infra-explorer-verify",
         region: region
       )
@@ -75,6 +75,16 @@ module CloudProvider
     end
 
     private
+
+    def resolved_external_id(role_arn:, external_id:)
+      sandbox_arn = ENV["SANDBOX_DEMO_ROLE_ARN"].to_s.strip
+      sandbox_ext = ENV["SANDBOX_DEMO_EXTERNAL_ID"].to_s.strip
+      if !sandbox_arn.empty? && !sandbox_ext.empty? && role_arn.to_s.strip == sandbox_arn
+        return sandbox_ext
+      end
+
+      external_id
+    end
 
     def resolve_sts_region(region)
       explicit = region.to_s.strip

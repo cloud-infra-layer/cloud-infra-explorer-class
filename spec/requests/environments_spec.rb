@@ -121,4 +121,94 @@ RSpec.describe "Connected AWS accounts", type: :request do
     expect(response).to have_http_status(:not_found)
     expect(other_env.reload).to be_persisted
   end
+
+  it "ignores submitted external_id params and enforces the workspace external_id" do
+    role_arn = "arn:aws:iam::821058455060:role/CloudInfraExplorerReadOnly"
+    expect(verifier).to receive(:verify).with(
+      role_arn: role_arn,
+      external_id: workspace.external_id,
+      region: "us-east-1"
+    ).and_return(ok: true, aws_account_id: "821058455060", enabled_regions: %w[us-east-2])
+
+    post environments_path, params: {
+      environment: {
+        name: "Spoof attempt",
+        role_arn: role_arn,
+        external_id: "attacker-supplied-external-id"
+      }
+    }
+
+    created = workspace.environments.live.sole
+    expect(created.external_id).to eq(workspace.external_id)
+  end
+
+  it "skips STS re-verification on label-only edits" do
+    existing = workspace.environments.create!(
+      name: "Account A", provider: "aws", region: "us-east-2", demo: false,
+      role_arn: "arn:aws:iam::111111111111:role/RoleA",
+      external_id: workspace.external_id, aws_account_id: "111111111111", enabled_regions: %w[us-east-2]
+    )
+
+    expect(verifier).not_to receive(:verify)
+    patch environment_path(existing), params: { environment: { name: "Account A Renamed", role_arn: existing.role_arn } }
+    expect(response).to redirect_to(environments_path)
+    expect(existing.reload.name).to eq("Account A Renamed")
+  end
+
+  it "re-verifies role_arn changes on edit, blocks cross-account swaps, and allows same-account role rotation" do
+    existing = workspace.environments.create!(
+      name: "Account A", provider: "aws", region: "us-east-2", demo: false,
+      role_arn: "arn:aws:iam::111111111111:role/RoleA",
+      external_id: workspace.external_id, aws_account_id: "111111111111", enabled_regions: %w[us-east-2]
+    )
+
+    expect(verifier).to receive(:verify).with(
+      role_arn: "arn:aws:iam::222222222222:role/RoleB",
+      external_id: workspace.external_id,
+      region: "us-east-1"
+    ).and_return(ok: true, aws_account_id: "222222222222", enabled_regions: %w[us-east-1])
+
+    patch environment_path(existing), params: {
+      environment: {
+        name: "Swapped Account",
+        role_arn: "arn:aws:iam::222222222222:role/RoleB",
+        external_id: "tampered-id"
+      }
+    }
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response.body).to include("differs from 111111111111")
+    expect(existing.reload).to have_attributes(aws_account_id: "111111111111", role_arn: "arn:aws:iam::111111111111:role/RoleA")
+
+    expect(verifier).to receive(:verify).with(
+      role_arn: "arn:aws:iam::111111111111:role/RoleARotated",
+      external_id: workspace.external_id,
+      region: "us-east-1"
+    ).and_return(ok: true, aws_account_id: "111111111111", enabled_regions: %w[us-east-1 us-east-2])
+
+    patch environment_path(existing), params: {
+      environment: { name: "Account A Renamed", role_arn: "arn:aws:iam::111111111111:role/RoleARotated" }
+    }
+    expect(response).to redirect_to(environments_path)
+    expect(existing.reload).to have_attributes(
+      role_arn: "arn:aws:iam::111111111111:role/RoleARotated",
+      external_id: workspace.external_id,
+      enabled_regions: %w[us-east-1 us-east-2]
+    )
+  end
+
+  it "displays SANDBOX_DEMO_ROLE_ARN hint on /environments/new without exposing SANDBOX_DEMO_EXTERNAL_ID" do
+    sandbox_arn = "arn:aws:iam::821058455060:role/CloudInfraExplorerReadOnly"
+    prev_arn = ENV["SANDBOX_DEMO_ROLE_ARN"]
+    prev_ext = ENV["SANDBOX_DEMO_EXTERNAL_ID"]
+    ENV["SANDBOX_DEMO_ROLE_ARN"] = sandbox_arn
+    ENV["SANDBOX_DEMO_EXTERNAL_ID"] = "hidden-sandbox-external-id"
+
+    get new_environment_path
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include("Read-Only IAM Role Setup", sandbox_arn)
+    expect(response.body).not_to include("hidden-sandbox-external-id", "IAM user", "access keys")
+  ensure
+    prev_arn.nil? ? ENV.delete("SANDBOX_DEMO_ROLE_ARN") : ENV["SANDBOX_DEMO_ROLE_ARN"] = prev_arn
+    prev_ext.nil? ? ENV.delete("SANDBOX_DEMO_EXTERNAL_ID") : ENV["SANDBOX_DEMO_EXTERNAL_ID"] = prev_ext
+  end
 end
