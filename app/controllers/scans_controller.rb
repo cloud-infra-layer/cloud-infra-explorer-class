@@ -10,12 +10,13 @@ class ScansController < ApplicationController
       return redirect_to dashboard_path(environment_id: environment.id), alert: "Select valid inventory resource types."
     end
 
-    if environment.scans.where(status: "running").exists?
+    scan = begin
+      environment.scans.create!(resource_types: types, started_at: Time.current)
+    rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
       return redirect_to dashboard_path(environment_id: environment.id),
         alert: "A scan is already in progress for this account."
     end
 
-    scan = environment.scans.create!(resource_types: types, started_at: Time.current)
     session[:pending_scan_id] = scan.id
     EnvironmentScanJob.perform_later(environment.id, scan.id, types, sync_costs: true, reconcile: true)
 

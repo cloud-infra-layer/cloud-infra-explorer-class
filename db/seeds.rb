@@ -194,11 +194,10 @@ Environment.transaction do
     month.fetch(:amounts).each do |service_code, amount|
       snapshot = environment.cost_snapshots.find_or_initialize_by(
         period_start: month.fetch(:period_start),
-        period_end: month.fetch(:period_end),
         granularity: "MONTHLY",
         service_code: service_code
       )
-      snapshot.assign_attributes(amount: amount, currency: "USD")
+      snapshot.assign_attributes(period_end: month.fetch(:period_end), amount: amount, currency: "USD")
       snapshot.save!
     end
   end

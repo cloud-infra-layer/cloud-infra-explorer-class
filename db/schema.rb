@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_004000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_040000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -24,7 +24,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_004000) do
     t.string "currency", default: "USD", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["environment_id", "period_start", "period_end", "granularity", "service_code"], name: "index_cost_snapshots_on_environment_period_service", unique: true
+    t.index ["environment_id", "period_start", "granularity", "service_code"], name: "index_cost_snapshots_on_environment_period_granularity_service", unique: true
     t.index ["environment_id"], name: "index_cost_snapshots_on_environment_id"
   end
 
@@ -62,7 +62,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_004000) do
     t.boolean "pinned", default: false, null: false
     t.boolean "hidden", default: false, null: false
     t.index ["environment_id", "provider", "resource_id"], name: "index_resources_on_s3_identity", unique: true, where: "((service)::text = 's3'::text)"
-    t.index ["environment_id", "provider", "service", "region", "resource_id"], name: "index_resources_on_regional_identity", unique: true, where: "((service)::text = ANY (ARRAY[('ec2'::character varying)::text, ('rds'::character varying)::text, ('bedrock'::character varying)::text]))", nulls_not_distinct: true
+    t.index ["environment_id", "provider", "service", "region", "resource_id"], name: "index_resources_on_regional_identity", unique: true, where: "((service)::text = ANY ((ARRAY['ec2'::character varying, 'rds'::character varying, 'bedrock'::character varying])::text[]))", nulls_not_distinct: true
     t.index ["environment_id"], name: "index_resources_on_environment_id"
   end
 
@@ -80,8 +80,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_004000) do
     t.datetime "updated_at", null: false
     t.index ["environment_id", "started_at"], name: "index_scans_on_environment_id_and_started_at"
     t.index ["environment_id"], name: "index_scans_on_environment_id"
+    t.index ["environment_id"], name: "index_scans_on_environment_running_unique", unique: true, where: "((status)::text = 'running'::text)"
     t.check_constraint "discovered_count >= 0 AND created_count >= 0 AND updated_count >= 0", name: "scans_nonnegative_counts"
-    t.check_constraint "status::text = ANY (ARRAY['running'::character varying::text, 'completed'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text])", name: "scans_valid_status"
+    t.check_constraint "status::text = ANY (ARRAY['running'::character varying, 'completed'::character varying, 'partial'::character varying, 'failed'::character varying]::text[])", name: "scans_valid_status"
   end
 
   create_table "solid_queue_batch_executions", force: :cascade do |t|

@@ -70,6 +70,16 @@ RSpec.describe "Manual scans", type: :request do
     expect { post path }.not_to change { environment.scans.count }
     expect(response).to redirect_to(dashboard_path(environment_id: environment.id))
     expect(flash[:alert]).to include("already in progress")
+
+    # Simulate an uncached unique constraint race even when validations are bypassed.
+    relation = instance_double(ActiveRecord::Associations::CollectionProxy)
+    allow_any_instance_of(Environment).to receive(:scans).and_return(relation)
+    allow(relation).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique, "duplicate key")
+    expect(EnvironmentScanJob).not_to receive(:perform_later)
+
+    post path
+    expect(response).to redirect_to(dashboard_path(environment_id: environment.id))
+    expect(flash[:alert]).to include("already in progress")
   end
 
   [ %w[ec2], %w[s3], %w[ec2 s3] ].each do |types|
