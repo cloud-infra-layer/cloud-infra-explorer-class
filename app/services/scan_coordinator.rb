@@ -52,19 +52,23 @@ class ScanCoordinator
       context[:credentials] = credentials if credentials
 
       result = @adapter.list_resources(context)
-      resources, errors = validate_result(result, resource_types)
+      resources, errors, verified_regions = validate_result(result, resource_types)
 
       failed_types = errors.map { |error| error.fetch("resource_type") }
       successful_types = failed_types.include?("connection") ? [] : resource_types - failed_types
       successful_resources = resources.select { |resource| successful_types.include?(resource_service(resource)) }
 
+      # Identify any regions that already hold stored resources but did not verify during this scan
+      # so we preserve them rather than silently wiping stored inventory/personalization.
+      region_warnings = region_denial_warnings(successful_types, verified_regions)
+
       # Discovery errors never erase stored inventory, and failed services
       # must never write partially discovered resources.
-      counts = sync_resources(successful_resources, reconcile ? successful_types : nil)
+      counts = sync_resources(successful_resources, reconcile ? successful_types : nil, verified_regions)
       cost_errors = sync_costs ? run_cost_sync(credentials) : []
-      all_errors = errors + cost_errors
+      all_errors = errors + region_warnings + cost_errors
 
-      status = if errors.empty?
+      status = if errors.empty? && region_warnings.empty?
         "completed"
       elsif successful_types.empty?
         "failed"
@@ -104,12 +108,38 @@ class ScanCoordinator
       "message" => CloudProvider::AwsCredentials::SAFE_MESSAGES.fetch("network_error") } }
   end
 
-  def sync_resources(resources, reconcile_services)
+  def sync_resources(resources, reconcile_services, verified_regions = nil)
     sync = @sync_factory.call(@environment)
-    if reconcile_services.present?
+    if reconcile_services.present? && verified_regions
+      sync.call(resources: resources, reconcile_services: reconcile_services, reconcile_regions: verified_regions)
+    elsif reconcile_services.present?
       sync.call(resources: resources, reconcile_services: reconcile_services)
     else
       sync.call(resources: resources)
+    end
+  end
+
+  def region_denial_warnings(successful_types, verified_regions)
+    return [] unless verified_regions
+
+    successful_types.filter_map do |service|
+      next if service == "s3"
+
+      verified = Array(verified_regions[service])
+      stored_missing = @environment.resources
+        .where(provider: @environment.provider, service: service)
+        .where.not(region: [ nil, *verified ])
+        .distinct
+        .order(:region)
+        .pluck(:region)
+      next if stored_missing.empty?
+
+      noun = stored_missing.one? ? "that region were" : "those regions were"
+      {
+        "resource_type" => service,
+        "code" => "region_access_denied",
+        "message" => "AWS denied read access in #{stored_missing.join(', ')}. Previously stored resources in #{noun} preserved."
+      }
     end
   end
 
@@ -197,6 +227,8 @@ class ScanCoordinator
     errors = result[:errors] || result["errors"]
     raise ArgumentError unless resources.is_a?(Array) && errors.is_a?(Array)
 
+    verified_regions = parse_verified_regions(result[:verified_regions] || result["verified_regions"], requested)
+
     raw_errors = errors.map do |error|
       raise ArgumentError unless error.is_a?(Hash)
       record = error.stringify_keys
@@ -222,13 +254,26 @@ class ScanCoordinator
 
     # A connection-wide error invalidates all services, not just one.
     if normalized_errors.any? { |error| error.fetch("resource_type") == "connection" }
-      return [ [], normalized_errors ]
+      return [ [], normalized_errors, nil ]
     end
 
     resources.each do |resource|
       raise ArgumentError unless resource.is_a?(Hash) && requested.include?(resource_service(resource))
     end
-    [ resources, normalized_errors ]
+    [ resources, normalized_errors, verified_regions ]
+  end
+
+  def parse_verified_regions(raw_verified, requested)
+    return nil if raw_verified.nil?
+    raise ArgumentError unless raw_verified.is_a?(Hash)
+
+    raw_verified.each_with_object({}) do |(service, regions), normalized|
+      key = service.to_s
+      raise ArgumentError unless requested.include?(key) && regions.is_a?(Array) &&
+        regions.all? { |region| region.is_a?(String) && !region.strip.empty? }
+
+      normalized[key] = regions
+    end
   end
 
   def resource_service(resource)

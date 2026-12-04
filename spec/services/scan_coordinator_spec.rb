@@ -239,4 +239,65 @@ RSpec.describe ScanCoordinator do
     expect(scan.error_details.to_s).not_to include("sensitive-sts-detail")
     expect(connected_env.reload.connection_status).to eq("error")
   end
+
+  it "preserves stored inventory and preferences in unverified or denied regions during reconciliation" do
+    multi_env = Environment.create!(
+      workspace: Workspace.create!(name: "Regional Reconcile Spec"),
+      name: "Multi-region",
+      provider: "aws",
+      region: "us-east-2",
+      enabled_regions: %w[us-east-1 us-east-2]
+    )
+    virginia_kept = multi_env.resources.create!(
+      provider: "aws", service: "ec2", resource_id: "i-virginia-pinned",
+      name: "Virginia Pinned", region: "us-east-1", metadata: {}, pinned: true, hidden: true
+    )
+    ohio_stale = multi_env.resources.create!(
+      provider: "aws", service: "ec2", resource_id: "i-ohio-stale",
+      name: "Ohio Stale", region: "us-east-2", metadata: {}
+    )
+    ohio_fresh = {
+      provider: "aws", service: "ec2", resource_id: "i-ohio-fresh",
+      name: "Ohio Fresh", region: "us-east-2", metadata: {}, console_url: nil
+    }
+
+    allow(adapter).to receive(:list_resources).and_return(
+      resources: [ ohio_fresh ],
+      errors: [],
+      verified_regions: { "ec2" => %w[us-east-2] }
+    )
+
+    scan = described_class.new(environment: multi_env, adapter: adapter)
+      .call(resource_types: %w[ec2], reconcile: true).reload
+
+    expect(scan.status).to eq("partial")
+    expect(scan.error_details.first).to include("resource_type" => "ec2", "code" => "region_access_denied")
+    expect(scan.error_details.first["message"]).to include("us-east-1")
+    expect(multi_env.resources.exists?(ohio_stale.id)).to be(false)
+    expect(multi_env.resources.find_by!(resource_id: "i-ohio-fresh")).to be_persisted
+    expect(virginia_kept.reload).to have_attributes(pinned: true, hidden: true)
+  end
+
+  it "updates existing monthly cost snapshots in place across advancing period_end dates" do
+    dec_early = {
+      period_start: "2026-12-01", period_end: "2026-12-03",
+      granularity: "MONTHLY", service_code: "Amazon Elastic Compute Cloud - Compute",
+      amount: "12.50", currency: "USD"
+    }
+    dec_later = dec_early.merge(period_end: "2026-12-10", amount: "42.75")
+
+    expect(adapter).to receive(:list_costs).and_return(costs: [ dec_early ], errors: [])
+    coordinator.call(resource_types: %w[ec2 s3], sync_costs: true)
+    environment.update!(last_cost_synced_at: 13.hours.ago)
+
+    expect(adapter).to receive(:list_costs).and_return(costs: [ dec_later ], errors: [])
+    coordinator.call(resource_types: %w[ec2 s3], sync_costs: true)
+
+    expect(environment.cost_snapshots.count).to eq(1)
+    expect(environment.cost_snapshots.sole).to have_attributes(
+      period_start: Date.new(2026, 12, 1),
+      period_end: Date.new(2026, 12, 10),
+      amount: BigDecimal("42.75")
+    )
+  end
 end

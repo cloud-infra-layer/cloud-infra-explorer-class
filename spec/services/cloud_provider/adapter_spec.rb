@@ -332,5 +332,6 @@ RSpec.describe CloudProvider::Adapter do
 
     expect(result[:resources].map { |r| r[:service] }).to contain_exactly("ec2", "s3")
     expect(result[:errors].map { |e| e[:resource_type] }).to eq([ "rds" ])
+    expect(result[:verified_regions]).to eq("ec2" => %w[us-east-2], "s3" => %w[us-east-2], "rds" => [])
   end
 end

@@ -204,6 +204,7 @@ module CloudProvider
     end
 
     def list_account_wide_resources(types, regions, credentials, result)
+      result[:verified_regions] ||= {}
       regional_types = types.reject { |type| type == "s3" }
       regional_results = run_regional_discovery(regional_types, regions, credentials)
       merge_regional_results(regional_results, result)
@@ -227,10 +228,13 @@ module CloudProvider
     end
 
     def merge_regional_results(regional_results, result)
-      regional_results.group_by { |entry| entry[:type] }.each_value do |entries|
+      regional_results.group_by { |entry| entry[:type] }.each do |type, entries|
         entries.each { |entry| result[:resources].concat(entry[:resources]) }
 
-        succeeded_any = entries.any? { |entry| entry[:errors].empty? }
+        succeeded_regions = entries.select { |entry| entry[:errors].empty? }.map { |entry| entry[:region] }
+        result[:verified_regions][type] = succeeded_regions
+
+        succeeded_any = succeeded_regions.any?
         all_errors = entries.flat_map { |entry| entry[:errors] }
         # When an IAM role succeeds in at least one region, region-scoped SCP denials elsewhere are expected.
         kept_errors = if succeeded_any
@@ -254,6 +258,7 @@ module CloudProvider
       candidates.each do |candidate_region|
         service_result = discover("s3", candidate_region, credentials: credentials, filter_s3_region: false)
         if service_result[:errors].empty?
+          result[:verified_regions]["s3"] = [ candidate_region ]
           result[:resources].concat(service_result[:resources])
           return
         end
@@ -262,6 +267,7 @@ module CloudProvider
         break unless service_result[:errors].all? { |err| self.class.permission_denied_message?(err[:message]) }
       end
 
+      result[:verified_regions]["s3"] = []
       result[:errors].concat(last_error_result[:errors]) if last_error_result
     end
 

@@ -21,7 +21,7 @@ class ResourceSync
     @environment = environment
   end
 
-  def call(resources:, reconcile_services: nil)
+  def call(resources:, reconcile_services: nil, reconcile_regions: nil)
     unless @environment.is_a?(Environment) && @environment.persisted?
       raise Error.new("invalid_environment", "Select an existing environment before synchronizing resources.")
     end
@@ -57,7 +57,7 @@ class ResourceSync
         end
       end
 
-      reconcile_missing_resources(records, reconcile_services) if reconcile_services.present?
+      reconcile_missing_resources(records, reconcile_services, reconcile_regions) if reconcile_services.present?
     end
     counts
   rescue ActiveRecord::RecordInvalid
@@ -68,16 +68,19 @@ class ResourceSync
 
   private
 
-  def reconcile_missing_resources(records, services)
+  def reconcile_missing_resources(records, services, reconcile_regions = nil)
     Array(services).uniq.each do |service|
       next unless METADATA_FIELDS.key?(service)
 
       if service == "s3"
+        next if reconcile_regions && Array(reconcile_regions["s3"]).empty?
+
         kept_ids = records.select { |r| r["service"] == "s3" }.map { |r| r["resource_id"] }
         scope = @environment.resources.where(provider: @environment.provider, service: "s3")
         kept_ids.empty? ? scope.delete_all : scope.where.not(resource_id: kept_ids).delete_all
       else
-        @environment.scan_regions.each do |region|
+        target_regions = reconcile_regions ? Array(reconcile_regions[service]) : @environment.scan_regions
+        target_regions.each do |region|
           kept_ids = records.select { |r| r["service"] == service && r["region"] == region }.map { |r| r["resource_id"] }
           scope = @environment.resources.where(provider: @environment.provider, service: service, region: region)
           kept_ids.empty? ? scope.delete_all : scope.where.not(resource_id: kept_ids).delete_all
