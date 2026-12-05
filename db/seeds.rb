@@ -156,9 +156,19 @@ while cursor <= Date.new(2026, 11, 1)
 end
 
 Environment.transaction do
-  environment = Environment.find_or_create_by!(
-    name: "Course demo", provider: "aws", region: "us-east-1"
+  environment = Environment.demo.first ||
+    Environment.find_by(name: "Course demo", provider: "aws", region: "us-east-1") ||
+    Environment.new(provider: "aws", region: "us-east-1")
+  environment.assign_attributes(
+    name: "Sample Environment",
+    provider: "aws",
+    region: "us-east-1",
+    demo: true,
+    workspace: nil,
+    enabled_regions: [ "us-east-1" ],
+    connection_status: "connected"
   )
+  environment.save!
 
   demo_resources.each do |attributes|
     identity = attributes.slice(:service, :resource_id).merge(provider: "aws")
@@ -184,11 +194,10 @@ Environment.transaction do
     month.fetch(:amounts).each do |service_code, amount|
       snapshot = environment.cost_snapshots.find_or_initialize_by(
         period_start: month.fetch(:period_start),
-        period_end: month.fetch(:period_end),
         granularity: "MONTHLY",
         service_code: service_code
       )
-      snapshot.assign_attributes(amount: amount, currency: "USD")
+      snapshot.assign_attributes(period_end: month.fetch(:period_end), amount: amount, currency: "USD")
       snapshot.save!
     end
   end

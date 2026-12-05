@@ -25,6 +25,12 @@ gem "aws-sdk-cloudwatch", "~> 1"
 gem "aws-sdk-bedrock", "~> 1"
 gem "aws-sdk-costexplorer", "~> 1"
 
+# OAuth authentication (Google and GitHub) with CSRF protection.
+gem "omniauth", "~> 2.1"
+gem "omniauth-google-oauth2", "~> 1.1"
+gem "omniauth-github", "~> 2.0"
+gem "omniauth-rails_csrf_protection", "~> 1.0"
+
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 # gem "bcrypt", "~> 3.1.7"
 
@@ -46,7 +52,7 @@ gem "kamal", require: false
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2"
+gem "image_processing", "~> 2.0", ">= 2.0.3"
 
 group :development, :test do
   # Parallel behavior specs; existing Minitest tests remain supported.

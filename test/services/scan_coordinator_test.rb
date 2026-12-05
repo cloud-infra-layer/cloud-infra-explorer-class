@@ -27,7 +27,7 @@ class ScanCoordinatorTest < ActiveSupport::TestCase
 
     assert_equal "completed", @scan.status
     assert_equal [ "ec2", "s3" ], @scan.resource_types
-    assert_equal({ provider: "aws", region: @environment.region, resource_types: [ "ec2", "s3" ] },
+    assert_equal({ provider: "aws", regions: [ @environment.region ], resource_types: [ "ec2", "s3" ], account_wide: true },
       adapter.received_context)
     assert_equal 2, @scan.discovered_count
     assert_equal 2, @scan.created_count

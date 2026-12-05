@@ -2,7 +2,14 @@
 <% if flash[:notice].present? %>
   <p class="inventory-notice" role="status"><%= flash[:notice] %></p>
 <% end %>
-<% unless @personalization_enabled %>
+<% if @demo_mode %>
+  <section class="demo-banner" aria-label="Demo mode notice">
+    <div>
+      <strong>Demo Mode:</strong> Showing sample inventory. Pin and hide changes apply only to your current session; connect your cloud account to manage live resources.
+    </div>
+    <%= link_to "Connect Account", new_environment_path, class: "inventory-button" %>
+  </section>
+<% elsif !@personalization_enabled %>
   <p class="empty-state">Pinning, hiding, and restoring are currently unavailable.</p>
 <% end %>
 
@@ -30,7 +37,22 @@
   <% end %>
 </nav>
 
+<% if @available_regions.many? %>
+  <nav class="inventory-regions" aria-label="Region filters">
+    <%= link_to "All regions", resources_path(@listing_filters.except(:region)),
+          class: [ "cost-chart-range", ("is-active" if @selected_region.blank?) ] %>
+    <% @available_regions.each do |region| %>
+      <%= link_to region, resources_path(@listing_filters.merge(region: region)),
+            class: [ "cost-chart-range", ("is-active" if @selected_region == region) ] %>
+    <% end %>
+  </nav>
+<% end %>
+
 <%= form_with url: resources_path, method: :get, class: "inventory-search" do |form| %>
+  <%= hidden_field_tag :environment_id, @listing_filters[:environment_id] if @listing_filters[:environment_id].present? %>
+  <%= hidden_field_tag :region, @selected_region if @selected_region.present? %>
+  <%= hidden_field_tag :visibility, @visibility if @visibility != "all" %>
+  <%= hidden_field_tag :pinned, "1" if @pinned_only %>
   <% if @category_filter_active %>
     <% if @selected_categories.size == 1 %>
       <%= form.hidden_field :category, value: @selected_categories.first %>
@@ -57,5 +79,6 @@
     <%= render "table", resources: @resources,
         personalization_enabled: @personalization_enabled, listing_filters: @listing_filters %>
   <% end %>
-  <%= link_to "Back to overview", root_path %>
+  <% back_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
+  <%= link_to "Back to overview", root_path(back_query) %>
 </section>

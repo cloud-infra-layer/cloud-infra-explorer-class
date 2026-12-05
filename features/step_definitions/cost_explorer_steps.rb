@@ -1,5 +1,5 @@
 Given("the application contains monthly cost snapshots for the demo environment") do
-  environment = Environment.find_or_create_by!(name: "AWS Sandbox") do |env|
+  environment = @current_workspace.environments.live.find_or_create_by!(name: "AWS Sandbox") do |env|
     env.provider = "aws"
     env.region = "us-east-1"
   end
@@ -51,7 +51,7 @@ When("I choose the cost chart range {string}") do |label|
 end
 
 Given("another environment has different monthly spend") do
-  sibling = Environment.find_or_create_by!(name: "Sibling Sandbox") do |env|
+  sibling = @current_workspace.environments.live.find_or_create_by!(name: "Sibling Sandbox") do |env|
     env.provider = "aws"
     env.region = "us-west-2"
   end
@@ -68,12 +68,12 @@ Given("another environment has different monthly spend") do
 end
 
 When("I visit the dashboard for the demo environment") do
-  environment = Environment.find_by!(name: "AWS Sandbox")
+  environment = @current_workspace.environments.live.find_by!(name: "AWS Sandbox")
   visit root_path(environment_id: environment.id)
 end
 
 When("I visit the dashboard for the sibling environment") do
-  environment = Environment.find_by!(name: "Sibling Sandbox")
+  environment = @current_workspace.environments.live.find_by!(name: "Sibling Sandbox")
   visit root_path(environment_id: environment.id)
 end
 

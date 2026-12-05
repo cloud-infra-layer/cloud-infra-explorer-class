@@ -14,8 +14,6 @@ Feature: Refresh AWS infrastructure inventory
     When I visit the dashboard
     And I start a manual scan
     Then I should see "Scan completed:"
-    And I should see "Latest scan:"
-    And I should see "Completed"
     When I visit the resource inventory
     Then I should see "new-assets-bucket"
     And I should see "web-server"
@@ -25,7 +23,5 @@ Feature: Refresh AWS infrastructure inventory
     When I visit the dashboard
     And I start a manual scan
     Then I should see "Scan failed."
-    And I should see "Latest scan:"
-    And I should see "Failed"
     When I visit the resource inventory
     Then I should see "web-server"

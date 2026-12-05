@@ -121,6 +121,17 @@ class ScanTest < ActiveSupport::TestCase
     end
   end
 
+  test "enforces at most one running scan per environment atomically" do
+    first = build_scan
+    first.save!
+
+    second = build_scan
+    assert_not second.valid?
+    assert_raises ActiveRecord::RecordNotUnique do
+      Scan.transaction(requires_new: true) { second.save!(validate: false) }
+    end
+  end
+
   private
 
   def build_scan

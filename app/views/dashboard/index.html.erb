@@ -1,31 +1,79 @@
 <% content_for :title, "Overview | Cloud Infrastructure Explorer" %>
 
-<% if flash[:notice].present? %>
-  <p role="status"><%= flash[:notice] %></p>
+<% if @scan_popup %>
+  <% popup_variant = @scan_popup[:status] == "completed" && @scan_popup[:errors].empty? ? "notice" : "alert" %>
+  <div class="toast-popup toast-popup--<%= popup_variant %> scan-popup"
+       role="<%= popup_variant == 'notice' ? 'status' : 'alert' %>"
+       data-controller="toast"
+       data-toast-auto-dismiss-value="<%= popup_variant == 'notice' %>">
+    <div class="toast-popup-body">
+      <p class="toast-popup-title"><%= @scan_popup[:summary] %></p>
+      <% if @scan_popup[:errors].any? %>
+        <ul class="toast-popup-errors" aria-label="Scan errors">
+          <% @scan_popup[:errors].each do |error| %>
+            <li><%= error.fetch("resource_type").upcase %>: <%= error.fetch("message") %></li>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+    <button type="button" class="toast-close" aria-label="Dismiss scan notification" data-action="toast#close">&times;</button>
+  </div>
+<% elsif flash[:notice].present? %>
+  <div class="toast-popup toast-popup--notice" role="status" data-controller="toast" data-toast-auto-dismiss-value="true">
+    <div class="toast-popup-body"><%= flash[:notice] %></div>
+    <button type="button" class="toast-close" aria-label="Dismiss notification" data-action="toast#close">&times;</button>
+  </div>
+<% elsif flash[:alert].present? %>
+  <div class="toast-popup toast-popup--alert" role="alert" data-controller="toast">
+    <div class="toast-popup-body"><%= flash[:alert] %></div>
+    <button type="button" class="toast-close" aria-label="Dismiss alert" data-action="toast#close">&times;</button>
+  </div>
 <% end %>
-<% if flash[:alert].present? %>
-  <p role="alert"><%= flash[:alert] %></p>
+
+<% if @demo_mode %>
+  <section class="demo-banner" aria-label="Demo mode notice">
+    <div>
+      <strong>Demo Mode:</strong> Showing sample infrastructure and spend trends. Connect your cloud account to view live resources.
+    </div>
+    <%= link_to "Connect Account", new_environment_path, class: "inventory-button" %>
+  </section>
 <% end %>
 
 <% if @connected_environment %>
-  <section class="connected-account-card" aria-label="Selected environment">
+  <section class="connected-account-card" aria-label="Selected environment"
+           data-controller="scan-poll"
+           data-scan-poll-running-value="<%= @scan_running %>">
     <div class="account-details">
-      <span class="account-label">ENVIRONMENT</span>
-
       <h2><%= @connected_environment.name %></h2>
 
-      <p class="account-region">
-        <%= provider_label(@connected_environment.provider) %> · <%= @connected_environment.region %>
+      <% regions = @connected_environment.scan_regions %>
+      <p class="account-region" title="<%= regions.join(', ') %>">
+        <%= provider_label(@connected_environment.provider) %>
+        <% if @connected_environment.aws_account_id.present? %>
+          · Account <%= @connected_environment.aws_account_id %>
+        <% end %>
+        · <%= regions.size > 4 ? pluralize(regions.size, "enabled region") : regions.join(", ") %>
       </p>
 
+      <% if @live_environments.many? %>
+        <%= form_with url: dashboard_path, method: :get, class: "scan-environment-form" do %>
+          <%= label_tag :environment_id, "Cloud account" %>
+          <div class="scan-environment-fields">
+            <%= select_tag :environment_id, options_for_select(
+              @live_environments.map { |item| [item.name, item.id] }, @connected_environment.id
+            ) %>
+            <%= submit_tag "Switch account", class: "refresh-button" %>
+          </div>
+        <% end %>
+      <% end %>
+
       <% if @scan_enabled %>
-        <%= render "scan_controls", environment: @connected_environment, environments: @scan_environments %>
-        <%= render "scan_result", scan: @latest_scan %>
+        <%= render "scan_controls", environment: @connected_environment, scan_running: @scan_running %>
       <% end %>
     </div>
 
     <div class="account-update">
-      <span class="update-label">● Last successful scan</span>
+      <span class="update-label"><%= @scan_running ? "● Scan in progress" : "● Last successful scan" %></span>
 
       <% if @last_successful_scan %>
         <%= time_tag @last_successful_scan.completed_at,
@@ -37,7 +85,7 @@
   </section>
 <% elsif @scan_enabled %>
   <section class="connected-account-card" aria-label="Selected environment">
-    <p class="empty-state">No environments are configured.</p>
+    <p class="empty-state">No accounts are configured.</p>
   </section>
 <% end %>
 
@@ -106,18 +154,24 @@
     <h2 id="cost-overview-heading">Cost Explorer</h2>
     <%= render "cost_chart", cost_chart: @cost_chart %>
   </section>
+<% elsif @cost_permission_denied %>
+  <section id="cost-explorer" class="content-panel cost-panel" aria-labelledby="cost-overview-heading">
+    <h2 id="cost-overview-heading">Cost Explorer</h2>
+    <p class="permission-badge">No read access. Grant <code>ce:GetCostAndUsage</code> to display monthly spend trends.</p>
+  </section>
 <% end %>
 
 <div class="category-grid">
+  <% env_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
   <% Resource::CATEGORIES.each do |key, config| %>
     <% insight = @category_insights.fetch(key) %>
     <%= render "home/category_card",
-        path: resources_path(category: key),
+        path: resources_path(env_query.merge(category: key)),
         category_key: key,
         name: config.fetch(:label),
         description: config.fetch(:description),
         count: insight.fetch(:count),
-        pinned: insight.fetch(:pinned),
+        permission_denied: insight.fetch(:permission_denied),
         insight: insight.fetch(:insight) %>
   <% end %>
 </div>

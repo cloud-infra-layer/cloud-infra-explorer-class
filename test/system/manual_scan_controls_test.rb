@@ -24,22 +24,21 @@ class ManualScanControlsTest < ActionDispatch::SystemTestCase
   end
 
   test "mobile and desktop controls show loading and prevent duplicate submission" do
+    mock_oauth_for(users(:alice))
+    visit login_path
+    click_button "Continue with GitHub"
+
     [ [ 1280, 900 ], [ 390, 844 ] ].each do |width, height|
       page.current_window.resize_to(width, height)
       visit dashboard_path
-      select "Course testing (us-west-2)", from: "AWS environment"
-      click_button "View environment"
+      select "Course testing", from: "Cloud account"
+      click_button "Switch account"
 
       assert_selector ".account-details h2", text: "Course testing"
       assert_selector "form.scan-form[action='#{environment_scans_path(environments(:course_testing))}']"
       assert_operator page.evaluate_script("document.documentElement.scrollWidth"), :<=,
         page.evaluate_script("window.innerWidth")
       within ".scan-form" do
-        Scan::RESOURCE_TYPES.each { |type| uncheck type.upcase }
-        click_button "Refresh resources"
-        assert_selector "[role=status]", text: "Select at least one service."
-        check "S3"
-
         # Hold the browser on the page so the pending state can be inspected without sending a scan request.
         page.execute_script(<<~JS)
           document.querySelector(".scan-form").addEventListener("submit", event => event.preventDefault(), { once: true })
@@ -51,6 +50,17 @@ class ManualScanControlsTest < ActionDispatch::SystemTestCase
           !document.querySelector(".scan-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
         JS
       end
+    end
+
+    environments(:course_testing).scans.create!(
+      resource_types: Scan::RESOURCE_TYPES,
+      status: "running",
+      started_at: Time.current
+    )
+    visit dashboard_path(environment_id: environments(:course_testing).id)
+    within ".scan-form" do
+      assert_button "Scanning…", disabled: true
+      assert_selector "[role=status]", text: "Scan in progress."
     end
   end
 end

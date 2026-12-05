@@ -3,7 +3,7 @@ Given('the application has an empty resource inventory') do
 end
 
 Given('the application contains an EC2 instance named {string}') do |name|
-  environment = Environment.find_or_create_by!(name: "Cucumber Testing") do |env|
+  environment = @current_workspace.environments.live.find_or_create_by!(name: "Cucumber Testing") do |env|
     env.provider = "aws"
     env.region = "us-east-1"
   end
@@ -23,7 +23,7 @@ Given('the application contains an EC2 instance named {string}') do |name|
 end
 
 Given('the application contains an S3 bucket named {string}') do |name|
-  environment = Environment.find_or_create_by!(name: "Cucumber Testing") do |env|
+  environment = @current_workspace.environments.live.find_or_create_by!(name: "Cucumber Testing") do |env|
     env.provider = "aws"
     env.region = "us-east-1"
   end

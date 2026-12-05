@@ -8,7 +8,7 @@ class CostSnapshot < ApplicationRecord
   validates :currency, inclusion: { in: %w[USD] }
   validates :amount, numericality: true
   validates :service_code, uniqueness: {
-    scope: %i[environment_id period_start period_end granularity]
+    scope: %i[environment_id period_start granularity]
   }
   validate :period_order
 

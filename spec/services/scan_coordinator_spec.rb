@@ -27,7 +27,9 @@ RSpec.describe ScanCoordinator do
   end
 
   it "persists a running scan before discovery and finishes with stored inventory and counts" do
-    expect(adapter).to receive(:list_resources).with(provider: "aws", region: environment.region, resource_types: %w[ec2 s3]) do
+    expect(adapter).to receive(:list_resources).with({
+      provider: "aws", regions: [ environment.region ], resource_types: %w[ec2 s3], account_wide: true
+    }) do
       running = environment.scans.sole
       expect(running).to have_attributes(status: "running", completed_at: nil)
       expect(running.started_at).not_to be_nil
@@ -175,9 +177,127 @@ RSpec.describe ScanCoordinator do
   end
 
   it "supports string-keyed results and single-service requests" do
-    expect(adapter).to receive(:list_resources).with(provider: "aws", region: environment.region, resource_types: [ "s3" ])
-      .and_return("resources" => [ s3.stringify_keys ], "errors" => [])
+    expect(adapter).to receive(:list_resources).with({
+      provider: "aws", regions: [ environment.region ], resource_types: [ "s3" ], account_wide: true
+    }).and_return("resources" => [ s3.stringify_keys ], "errors" => [])
     expect(coordinator.call(resource_types: [ "s3" ]).reload).to have_attributes(status: "completed", created_count: 1)
     expect(environment.resources.pluck(:service)).to eq([ "s3" ])
+  end
+
+  it "reconciles deleted resources only for services that completed without errors" do
+    stale_ec2 = environment.resources.create!(ec2.merge(resource_id: "i-terminated", name: "Terminated"))
+    kept_s3 = environment.resources.create!(s3.merge(resource_id: "kept-bucket", name: "Kept bucket"))
+    allow(adapter).to receive(:list_resources).and_return(
+      resources: [ ec2 ],
+      errors: [ error_for("s3") ]
+    )
+
+    scan = coordinator.call(resource_types: %w[ec2 s3], reconcile: true).reload
+    expect(scan.status).to eq("partial")
+    expect(environment.resources.exists?(stale_ec2.id)).to be(false)
+    expect(environment.resources.exists?(kept_s3.id)).to be(true)
+  end
+
+  it "syncs monthly costs when sync_costs is true and respects cooldown" do
+    cost_row = {
+      period_start: "2026-11-01", period_end: "2026-11-30",
+      granularity: "MONTHLY", service_code: "Amazon Elastic Compute Cloud - Compute",
+      amount: "12.50", currency: "USD"
+    }
+    expect(adapter).to receive(:list_costs).once.and_return(costs: [ cost_row ], errors: [])
+
+    coordinator.call(resource_types: %w[ec2 s3], sync_costs: true)
+    expect(environment.cost_snapshots.count).to eq(1)
+    expect(environment.reload.last_cost_synced_at).not_to be_nil
+
+    # Second scan within cooldown skips Cost Explorer API call.
+    coordinator.call(resource_types: %w[ec2 s3], sync_costs: true)
+  end
+
+  it "records a safe access_denied connection error when STS AssumeRole denies credentials" do
+    connected_env = Environment.create!(
+      workspace: Workspace.create!(name: "Coordinator Spec Workspace"),
+      name: "Connected specs",
+      provider: "aws",
+      region: "us-east-2",
+      role_arn: "arn:aws:iam::821058455060:role/CloudInfraExplorerReadOnly",
+      external_id: "ext-123"
+    )
+    credentials_resolver = instance_double(CloudProvider::AwsCredentials)
+    allow(credentials_resolver).to receive(:for_environment).with(connected_env)
+      .and_raise(Aws::STS::Errors::AccessDenied.new(nil, "sensitive-sts-detail"))
+
+    failing = described_class.new(environment: connected_env, adapter: adapter, credentials_resolver: credentials_resolver)
+    scan = failing.call(resource_types: %w[ec2 s3]).reload
+
+    expect(scan.status).to eq("failed")
+    expect(scan.error_details).to eq([ {
+      "resource_type" => "connection",
+      "code" => "access_denied",
+      "message" => CloudProvider::AwsCredentials::SAFE_MESSAGES.fetch("access_denied")
+    } ])
+    expect(scan.error_details.to_s).not_to include("sensitive-sts-detail")
+    expect(connected_env.reload.connection_status).to eq("error")
+  end
+
+  it "preserves stored inventory and preferences in unverified or denied regions during reconciliation" do
+    multi_env = Environment.create!(
+      workspace: Workspace.create!(name: "Regional Reconcile Spec"),
+      name: "Multi-region",
+      provider: "aws",
+      region: "us-east-2",
+      enabled_regions: %w[us-east-1 us-east-2]
+    )
+    virginia_kept = multi_env.resources.create!(
+      provider: "aws", service: "ec2", resource_id: "i-virginia-pinned",
+      name: "Virginia Pinned", region: "us-east-1", metadata: {}, pinned: true, hidden: true
+    )
+    ohio_stale = multi_env.resources.create!(
+      provider: "aws", service: "ec2", resource_id: "i-ohio-stale",
+      name: "Ohio Stale", region: "us-east-2", metadata: {}
+    )
+    ohio_fresh = {
+      provider: "aws", service: "ec2", resource_id: "i-ohio-fresh",
+      name: "Ohio Fresh", region: "us-east-2", metadata: {}, console_url: nil
+    }
+
+    allow(adapter).to receive(:list_resources).and_return(
+      resources: [ ohio_fresh ],
+      errors: [],
+      verified_regions: { "ec2" => %w[us-east-2] }
+    )
+
+    scan = described_class.new(environment: multi_env, adapter: adapter)
+      .call(resource_types: %w[ec2], reconcile: true).reload
+
+    expect(scan.status).to eq("partial")
+    expect(scan.error_details.first).to include("resource_type" => "ec2", "code" => "region_access_denied")
+    expect(scan.error_details.first["message"]).to include("us-east-1")
+    expect(multi_env.resources.exists?(ohio_stale.id)).to be(false)
+    expect(multi_env.resources.find_by!(resource_id: "i-ohio-fresh")).to be_persisted
+    expect(virginia_kept.reload).to have_attributes(pinned: true, hidden: true)
+  end
+
+  it "updates existing monthly cost snapshots in place across advancing period_end dates" do
+    dec_early = {
+      period_start: "2026-12-01", period_end: "2026-12-03",
+      granularity: "MONTHLY", service_code: "Amazon Elastic Compute Cloud - Compute",
+      amount: "12.50", currency: "USD"
+    }
+    dec_later = dec_early.merge(period_end: "2026-12-10", amount: "42.75")
+
+    expect(adapter).to receive(:list_costs).and_return(costs: [ dec_early ], errors: [])
+    coordinator.call(resource_types: %w[ec2 s3], sync_costs: true)
+    environment.update!(last_cost_synced_at: 13.hours.ago)
+
+    expect(adapter).to receive(:list_costs).and_return(costs: [ dec_later ], errors: [])
+    coordinator.call(resource_types: %w[ec2 s3], sync_costs: true)
+
+    expect(environment.cost_snapshots.count).to eq(1)
+    expect(environment.cost_snapshots.sole).to have_attributes(
+      period_start: Date.new(2026, 12, 1),
+      period_end: Date.new(2026, 12, 10),
+      amount: BigDecimal("42.75")
+    )
   end
 end

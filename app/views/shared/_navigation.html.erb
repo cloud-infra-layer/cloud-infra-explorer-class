@@ -1,20 +1,35 @@
-
 <header class="site-header">
   <div class="navigation-container">
     <%= link_to "Cloud Infrastructure Explorer", root_path, class: "brand" %>
 
-    <nav class="primary-navigation" aria-label="Primary navigation">
-      <%= link_to "Overview",
-          root_path,
-          aria: {
-            current: %w[home dashboard].include?(controller_name) ? "page" : nil
-          } %>
+    <% if user_signed_in? %>
+      <% selected_env = current_environment %>
+      <% nav_query = (selected_env && !selected_env.demo? && (params[:environment_id].present? || multiple_live_environments?)) ? { environment_id: selected_env.id } : {} %>
+      <nav class="primary-navigation" aria-label="Primary navigation">
+        <%= link_to "Overview",
+            root_path(nav_query),
+            aria: {
+              current: %w[home dashboard].include?(controller_name) ? "page" : nil
+            } %>
 
-      <%= link_to "Inventory",
-          resources_path,
-          aria: {
-            current: controller_name == "resources" ? "page" : nil
-          } %>
-    </nav>
+        <%= link_to "Inventory",
+            resources_path(nav_query),
+            aria: {
+              current: controller_name == "resources" ? "page" : nil
+            } %>
+
+        <%= link_to "Cloud Accounts",
+            environments_path,
+            aria: {
+              current: controller_name == "environments" ? "page" : nil
+            } %>
+      </nav>
+
+      <div class="user-session-nav">
+        <span class="user-session-name"><%= current_user.name %></span>
+        <%= button_to "Sign out", logout_path, method: :delete, class: "sign-out-button",
+              form: { data: { turbo: false } } %>
+      </div>
+    <% end %>
   </div>
 </header>

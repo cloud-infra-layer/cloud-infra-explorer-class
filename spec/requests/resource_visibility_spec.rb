@@ -1,7 +1,9 @@
 require "rails_helper"
 
 RSpec.describe "Inventory category filtering and ordering", type: :request do
-  let(:environment) { Environment.create!(name: "Visibility examples", provider: "aws", region: "us-east-1") }
+  let!(:auth) { sign_in_via_oauth }
+  let(:workspace) { auth.fetch(:workspace) }
+  let!(:environment) { workspace.environments.create!(name: "Visibility examples", provider: "aws", region: "us-east-1") }
 
   def create_resource(identifier, **attributes)
     environment.resources.create!(
@@ -45,6 +47,23 @@ RSpec.describe "Inventory category filtering and ordering", type: :request do
     expect(listed_names).to eq([ "Web alpha", "Web bucket", "Web visible" ])
   end
 
+  it "supports region, visibility, and pinned filters" do
+    create_resource("i-east", name: "East server", region: "us-east-1", pinned: true)
+    create_resource("i-west", name: "West server", region: "us-west-2", hidden: true)
+
+    get resources_path, params: { region: "us-east-1" }
+    expect(listed_names).to eq([ "East server" ])
+
+    get resources_path, params: { visibility: "hidden" }
+    expect(listed_names).to eq([ "West server" ])
+
+    get resources_path, params: { pinned: "1" }
+    expect(listed_names).to eq([ "East server" ])
+
+    get resources_path, params: { visibility: "invalid" }
+    expect(response).to have_http_status(:bad_request)
+  end
+
   it "rejects unknown categories" do
     get resources_path, params: { category: "lambda" }
     expect(response).to have_http_status(:not_found)
@@ -52,13 +71,16 @@ RSpec.describe "Inventory category filtering and ordering", type: :request do
 
   it "keeps identical AWS IDs from different environments separate" do
     first = create_resource("i-shared")
-    other = Environment.create!(name: "Other visibility environment", provider: "aws", region: "us-east-1")
+    other = workspace.environments.create!(name: "Other visibility environment", provider: "aws", region: "us-east-1")
     second = first.dup
     second.assign_attributes(environment: other, hidden: true, name: "Other hidden server")
     second.save!
 
-    get resources_path
-    expect(listed_names).to contain_exactly(first.name, second.name)
+    get resources_path, params: { environment_id: environment.id }
+    expect(listed_names).to eq([ first.name ])
+
+    get resources_path, params: { environment_id: other.id }
+    expect(listed_names).to eq([ second.name ])
   end
 
   it "uses visible inventory for dashboard card counts on both routes" do

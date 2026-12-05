@@ -2,43 +2,86 @@ class DashboardController < ApplicationController
   COST_RANGES = %w[3M 6M 1Y YTD MAX].freeze
 
   def index
-    visible = Resource.where(provider: "aws", service: Resource::SERVICES).visible
-    @category_insights = build_category_insights(visible)
+    @live_environments = workspace_live_environments.to_a
+    @connected_environment = resolve_selected_environment(params[:environment_id])
+    @demo_mode = @connected_environment&.demo? == true
+    @scan_enabled = ENV["ENABLE_MANUAL_SCANS"] == "true" && !@demo_mode
+    @scan_environments = @live_environments
 
-    @scan_enabled = ENV["ENABLE_MANUAL_SCANS"] == "true"
+    if @connected_environment
+      scans = @connected_environment.scans
+      @last_successful_scan = scans.where(status: "completed").order(completed_at: :desc).first
+      @latest_scan = scans.order(started_at: :desc, id: :desc).first if @scan_enabled || @connected_environment.connected_role?
+      @scan_running = @latest_scan&.status == "running"
+      if @latest_scan && !@scan_running && session[:pending_scan_id].to_s == @latest_scan.id.to_s
+        session.delete(:pending_scan_id)
+        @scan_popup = build_scan_popup(@latest_scan)
+      end
+    end
 
-    environments = Environment.order(:name, :id)
-    @scan_environments = environments.to_a if @scan_enabled
-    @connected_environment = (@scan_environments || environments).find { |environment| environment.id.to_s == params[:environment_id] } ||
-      environments.find_by(name: "AWS Sandbox") || environments.first
+    @denied_types = permission_denied_types(@latest_scan)
+    @cost_permission_denied = @denied_types.include?("cost")
+
+    visible = if @connected_environment
+      scope = @connected_environment.resources.where(provider: "aws", service: Resource::SERVICES)
+      @demo_mode ? exclude_demo_hidden(scope) : scope.visible
+    else
+      Resource.none
+    end
+    @category_insights = build_category_insights(visible, @denied_types)
 
     @cost_range = COST_RANGES.include?(params[:cost_range].to_s) ? params[:cost_range].to_s : "6M"
     full_chart = build_cost_chart("MAX", environment: @connected_environment)
     @cost_chart = build_cost_chart(@cost_range, environment: @connected_environment)
     @cost_insights = build_cost_insights(full_chart)
-
-    return unless @connected_environment
-
-    scans = @connected_environment.scans
-    @last_successful_scan = scans.where(status: "completed").order(completed_at: :desc).first
-    @latest_scan = scans.order(started_at: :desc, id: :desc).first if @scan_enabled
   end
 
   private
 
-  def build_category_insights(visible_scope)
+  def permission_denied_types(scan)
+    return [] unless scan
+
+    Array(scan.error_details).filter_map do |detail|
+      detail["resource_type"] if CloudProvider::Adapter.permission_denied_message?(detail["message"])
+    end.uniq
+  end
+
+  def build_scan_popup(scan)
+    summary = case scan.status
+    when "completed"
+      if scan.discovered_count.zero?
+        "Scan completed: #{scan.created_count} created · #{scan.updated_count} updated. No resources found."
+      else
+        "Scan completed: #{scan.created_count} created · #{scan.updated_count} updated."
+      end
+    when "partial"
+      "Scan partially completed: #{scan.created_count} created · #{scan.updated_count} updated."
+    else
+      "Scan failed. Previously stored resources were preserved."
+    end
+
+    {
+      status: scan.status,
+      summary: summary,
+      errors: Array(scan.error_details)
+    }
+  end
+
+  def build_category_insights(visible_scope, denied_types)
     Resource::CATEGORIES.to_h do |key, config|
-      resources = visible_scope.where(service: config.fetch(:services)).to_a
+      services = config.fetch(:services)
+      resources = visible_scope.where(service: services).to_a
+      denied = resources.empty? && (services & denied_types).any?
       [ key, {
         count: resources.size,
-        pinned: resources.count(&:pinned?),
-        insight: category_insight(key, resources)
+        permission_denied: denied,
+        insight: denied ? "No read access for this service." : category_insight(key, resources)
       } ]
     end
   end
 
   def category_insight(key, resources)
-    return "No stored resources yet." if resources.empty?
+    return nil if resources.empty?
 
     case key
     when "compute"
@@ -69,7 +112,7 @@ class DashboardController < ApplicationController
 
     snapshots = environment.cost_snapshots
       .where(granularity: "MONTHLY")
-      .order(:period_start, :service_code)
+      .order(:period_start, :period_end, :service_code)
       .to_a
 
     return { periods: [], series: [], range: range } if snapshots.empty?

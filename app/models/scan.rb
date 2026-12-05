@@ -6,6 +6,10 @@ class Scan < ApplicationRecord
   belongs_to :environment
 
   validates :status, inclusion: { in: STATUSES }
+  validates :environment_id, uniqueness: {
+    conditions: -> { where(status: "running") },
+    message: "already has a scan in progress"
+  }, if: -> { status == "running" }
   validates :started_at, presence: true
   validates :discovered_count, :created_count, :updated_count,
     numericality: { only_integer: true, greater_than_or_equal_to: 0 }

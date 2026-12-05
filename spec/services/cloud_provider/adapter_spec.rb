@@ -226,4 +226,112 @@ RSpec.describe CloudProvider::Adapter do
       expect_safe_failure(guarded.list_resources(input), "connection", "invalid_context")
     end
   end
+
+  it "discovers S3 buckets across all regions in account-wide mode and batches CloudWatch metrics" do
+    cw_east = Aws::CloudWatch::Client.new(region: "us-east-1", stub_responses: true)
+    multi_adapter = described_class.new(
+      ec2_client_factory: ->(_requested) { ec2 },
+      s3_client_factory: ->(_requested) { s3 },
+      cloudwatch_client_factory: ->(requested) { requested == "us-east-1" ? cw_east : cloudwatch }
+    )
+    s3.stub_responses(:list_buckets, buckets: [
+      { name: "east-bucket", bucket_region: "us-east-1" },
+      { name: "ohio-bucket", bucket_region: "us-east-2" }
+    ])
+    ec2.stub_responses(:describe_instances, reservations: [ { instances: [ instance ] } ])
+    cloudwatch.stub_responses(:get_metric_data, metric_data_results: [
+      { id: "ec2_0", values: [ 23.45 ] }
+    ])
+
+    result = multi_adapter.list_resources(provider: "aws", regions: %w[us-east-2], resource_types: %w[ec2 s3], account_wide: true)
+    expect(result[:errors]).to be_empty
+    expect(result[:resources].find { |r| r[:resource_id] == "east-bucket" }[:region]).to eq("us-east-1")
+    expect(result[:resources].find { |r| r[:resource_id] == "ohio-bucket" }[:region]).to eq("us-east-2")
+    expect(result[:resources].find { |r| r[:service] == "ec2" }[:metadata][:cpu_utilization_pct]).to eq("23.45")
+  end
+
+  it "discovers only account-owned or CloudWatch-invoked Bedrock models" do
+    bedrock = Aws::Bedrock::Client.new(region: region, stub_responses: true)
+    bedrock.stub_responses(:list_custom_models, model_summaries: [
+      {
+        model_arn: "arn:aws:bedrock:us-east-2:123456789012:custom-model/my-model",
+        model_name: "My Fine-Tuned Model",
+        creation_time: Time.now.utc,
+        base_model_arn: "arn:aws:bedrock:us-east-2::foundation-model/amazon.nova-lite-v1:0",
+        base_model_name: "Nova Lite"
+      }
+    ])
+    bedrock.stub_responses(:list_provisioned_model_throughputs, provisioned_model_summaries: [])
+    bedrock.stub_responses(:list_foundation_models, model_summaries: [
+      { model_id: "amazon.nova-lite-v1:0", model_arn: "arn:aws:bedrock:us-east-2::foundation-model/amazon.nova-lite-v1:0",
+        model_name: "Nova Lite", provider_name: "Amazon",
+        input_modalities: %w[TEXT], model_lifecycle: { status: "ACTIVE" } },
+      { model_id: "unused.catalog-model", model_arn: "arn:aws:bedrock:us-east-2::foundation-model/unused.catalog-model",
+        model_name: "Unused Model", provider_name: "Other",
+        input_modalities: %w[TEXT], model_lifecycle: { status: "ACTIVE" } }
+    ])
+    cloudwatch.stub_responses(:list_metrics, metrics: [
+      { namespace: "AWS/Bedrock", metric_name: "Invocations", dimensions: [ { name: "ModelId", value: "amazon.nova-lite-v1:0" } ] }
+    ])
+
+    custom_adapter = described_class.new(
+      bedrock_client_factory: ->(_requested) { bedrock },
+      cloudwatch_client_factory: ->(_requested) { cloudwatch }
+    )
+    result = custom_adapter.list_resources(provider: "aws", region: region, resource_types: %w[bedrock])
+    expect(result[:errors]).to be_empty
+    expect(result[:resources].map { |r| r[:resource_id] }).to contain_exactly(
+      "arn:aws:bedrock:us-east-2:123456789012:custom-model/my-model",
+      "amazon.nova-lite-v1:0"
+    )
+  end
+
+  it "returns a clear cost_unavailable error when Cost Explorer has no data available" do
+    ce = Aws::CostExplorer::Client.new(region: "us-east-1", stub_responses: true)
+    ce.stub_responses(:get_cost_and_usage, Aws::CostExplorer::Errors::DataUnavailableException.new(nil, "No data"))
+
+    cost_adapter = described_class.new(cost_explorer_client_factory: -> { ce })
+    result = cost_adapter.list_costs(
+      provider: "aws",
+      start_date: "2026-01-01",
+      end_date: "2026-12-03",
+      granularity: "MONTHLY"
+    )
+
+    expect(result[:costs]).to be_empty
+    expect(result[:errors].first).to include(resource_type: "cost", code: "cost_unavailable")
+  end
+
+  it "tolerates region-scoped SCP denials when EC2/S3 succeed in an allowed region, while reporting service-wide denials" do
+    denied_ec2 = Aws::EC2::Client.new(region: "ap-northeast-1", stub_responses: true)
+    denied_ec2.stub_responses(:describe_instances, "UnauthorizedOperation")
+    allowed_ec2 = Aws::EC2::Client.new(region: "us-east-2", stub_responses: true)
+    allowed_ec2.stub_responses(:describe_instances, reservations: [ { instances: [ instance ] } ])
+
+    denied_s3 = Aws::S3::Client.new(region: "ap-northeast-1", stub_responses: true)
+    denied_s3.stub_responses(:list_buckets, "AccessDenied")
+    allowed_s3 = Aws::S3::Client.new(region: "us-east-2", stub_responses: true)
+    allowed_s3.stub_responses(:list_buckets, buckets: [ { name: "east-bucket", bucket_region: "us-east-1" } ])
+
+    denied_rds = Aws::RDS::Client.new(region: "us-east-2", stub_responses: true)
+    denied_rds.stub_responses(:describe_db_instances, "AccessDenied")
+
+    scp_adapter = described_class.new(
+      ec2_client_factory: ->(requested) { requested == "us-east-2" ? allowed_ec2 : denied_ec2 },
+      s3_client_factory: ->(requested) { requested == "us-east-2" ? allowed_s3 : denied_s3 },
+      rds_client_factory: ->(_requested) { denied_rds },
+      cloudwatch_client_factory: ->(_requested) { cloudwatch }
+    )
+
+    result = scp_adapter.list_resources(
+      provider: "aws",
+      regions: %w[ap-northeast-1 us-east-1 us-east-2],
+      resource_types: %w[ec2 s3 rds],
+      account_wide: true
+    )
+
+    expect(result[:resources].map { |r| r[:service] }).to contain_exactly("ec2", "s3")
+    expect(result[:errors].map { |e| e[:resource_type] }).to eq([ "rds" ])
+    expect(result[:verified_regions]).to eq("ec2" => %w[us-east-2], "s3" => %w[us-east-2], "rds" => [])
+  end
 end

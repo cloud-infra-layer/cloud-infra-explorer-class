@@ -1,0 +1,54 @@
+<div class="onboarding-layout">
+  <div class="onboarding-instructions">
+    <h2>Read-Only IAM Role Setup</h2>
+
+    <ol class="setup-steps">
+      <li>
+        <strong>Trust relationship:</strong> Open <strong>IAM → Roles → Create role</strong>, choose <strong>AWS account → Another AWS account</strong>, enter Account ID <code><%= trusted_account_id || "<APP_ACCOUNT_ID>" %></code>, check <strong>Require external ID</strong>, and enter <code><%= environment.external_id %></code>.
+      </li>
+
+      <li>
+        <strong>Read-only permissions:</strong> Click <strong>Next</strong> and attach <code>ReadOnlyAccess</code>, or create a custom JSON policy using the minimal read-only permissions below. Also enable <strong>Cost Explorer</strong> in <strong>AWS Billing and Cost Management</strong> to sync monthly spend.
+        <pre class="policy-code"><code><%= read_only_policy_json %></code></pre>
+      </li>
+
+      <li>
+        <strong>Role ARN:</strong> Name the role (e.g. <code>CloudInfraExplorerReadOnly</code>), click <strong>Create role</strong>, and paste its <strong>ARN</strong> below. Regions and services are detected automatically.
+      </li>
+    </ol>
+
+    <% if environment.new_record? && local_assigns[:sandbox_demo_role_arn].present? %>
+      <p class="sandbox-role-hint">
+        <strong>Testing without your own AWS account?</strong> Paste the shared read-only sandbox role ARN below:
+        <code><%= sandbox_demo_role_arn %></code>
+      </p>
+    <% end %>
+  </div>
+
+  <%= form_with model: environment, class: "account-form", data: { turbo: false } do |form| %>
+    <% if environment.errors.any? %>
+      <div class="auth-alert" role="alert">
+        <ul>
+          <% environment.errors.full_messages.each do |message| %>
+            <li><%= message %></li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+
+    <div class="form-field">
+      <%= form.label :name, "Account label" %>
+      <%= form.text_field :name, required: true, placeholder: "e.g., Production or Staging" %>
+    </div>
+
+    <div class="form-field">
+      <%= form.label :role_arn, "IAM Role ARN" %>
+      <%= form.text_field :role_arn, required: true, placeholder: "arn:aws:iam::123456789012:role/CloudInfraExplorerReadOnly" %>
+    </div>
+
+    <div class="form-actions">
+      <%= form.submit submit_label, class: "inventory-button" %>
+      <%= link_to "Cancel", environments_path, class: "cost-chart-range" %>
+    </div>
+  <% end %>
+</div>

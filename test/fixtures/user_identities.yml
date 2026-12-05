@@ -1,0 +1,4 @@
+alice_github:
+  user: alice
+  provider: github
+  uid: gh-alice-1

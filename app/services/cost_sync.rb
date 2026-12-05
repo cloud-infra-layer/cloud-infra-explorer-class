@@ -108,7 +108,7 @@ class CostSync
   end
 
   def identity_for(attributes)
-    attributes.slice("period_start", "period_end", "granularity", "service_code")
+    attributes.slice("period_start", "granularity", "service_code")
   end
 
   def invalid_cost!

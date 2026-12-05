@@ -10,7 +10,8 @@ RSpec.describe "Managing the shared inventory", type: :feature do
   end
 
   before do
-    environment = Environment.create!(name: "Shared inventory journey", provider: "aws", region: "us-east-1")
+    auth = sign_in_via_oauth
+    environment = auth.fetch(:workspace).environments.create!(name: "Shared inventory journey", provider: "aws", region: "us-east-1")
     environment.resources.create!(provider: "aws", service: "ec2", resource_id: "i-team-web",
       name: "Team web server", metadata: {})
     environment.resources.create!(provider: "aws", service: "ec2", resource_id: "i-team-db",
@@ -53,7 +54,7 @@ RSpec.describe "Managing the shared inventory", type: :feature do
     expect(page).not_to have_css("tr.resource-row--pinned", text: "Team web server")
   end
 
-  it "preserves the overview description when pinning and unpinning a resource" do
+  it "preserves the overview description without displaying pinned counts when pinning and unpinning a resource" do
     visit resources_path(category: "compute")
     click_action("Pin", "Team web server")
     click_link "Back to overview"
@@ -61,7 +62,8 @@ RSpec.describe "Managing the shared inventory", type: :feature do
     within("a.category-card", text: "Compute") do
       expect(page).to have_css(".category-description", text: "Virtual machines and instance capacity.")
       expect(page).to have_css(".category-insight", text: "0 running · 0 stopped")
-      expect(page).to have_css(".category-pinned", exact_text: "1 Pinned")
+      expect(page).not_to have_css(".category-pinned")
+      expect(page).not_to have_text(/\bpinned\b/i)
     end
 
     click_link "View Compute"

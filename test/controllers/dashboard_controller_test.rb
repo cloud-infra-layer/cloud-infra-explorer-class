@@ -30,11 +30,17 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
     second.environment = environments(:course_testing)
     second.save!
 
-    get dashboard_url
+    get dashboard_url(environment_id: environments(:course_development).id)
 
     assert_response :success
-    assert_category_card "compute", "Compute", 2
-    assert_category_card "storage", "Storage", 1
+    assert_category_card "compute", "Compute", 1, environment: environments(:course_development)
+    assert_category_card "storage", "Storage", 1, environment: environments(:course_development)
+
+    get dashboard_url(environment_id: environments(:course_testing).id)
+
+    assert_response :success
+    assert_category_card "compute", "Compute", 1, environment: environments(:course_testing)
+    assert_category_card "storage", "Storage", 0, environment: environments(:course_testing)
   end
 
   test "empty storage category remains visible alongside compute" do
@@ -45,7 +51,8 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_category_card "storage", "Storage", 0
     assert_category_card "compute", "Compute", 1
-    assert_select ".category-card .category-insight", text: "No stored resources yet.", count: 3
+    assert_select ".category-card .category-insight", count: 1
+    assert_no_match "No stored resources yet.", response.body
   end
 
   test "empty inventory renders zero-count category cards" do
@@ -54,11 +61,25 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
     get root_url
 
     assert_response :success
-    Resource::CATEGORIES.each_key do |category|
-      assert_category_card category, Resource::CATEGORIES.fetch(category).fetch(:label), 0
+    Resource::CATEGORIES.each do |category, config|
+      assert_category_card category, config.fetch(:label), 0
+      assert_select ".category-card .category-meta", text: config.fetch(:description)
     end
-    assert_select ".category-card .category-insight", text: "No stored resources yet.", count: 4
+    assert_select ".category-card .category-insight", count: 0
+    assert_no_match "No stored resources yet.", response.body
     assert_select ".category-grid table", count: 0
+  end
+
+  test "pinning a resource preserves the fixed category description without displaying pinned counts" do
+    resources(:web_server).update!(pinned: true)
+
+    get dashboard_url
+
+    assert_response :success
+    assert_select "a.category-card[href=?] .category-meta",
+      resources_path(environment_id: environments(:course_development).id, category: "compute"),
+      text: Resource::CATEGORIES.fetch("compute").fetch(:description)
+    assert_no_match(/\b1 pinned\b/, response.body)
   end
 
   test "resource names are escaped on the resource listing instead of the dashboard" do
@@ -101,7 +122,8 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_category_card "compute", "Compute", 0
     assert_category_card "storage", "Storage", Resource.where(provider: "aws", service: "s3").count
-    assert_select ".category-card .category-insight", text: "No stored resources yet.", count: 3
+    assert_select ".category-card .category-insight", count: 1
+    assert_no_match "No stored resources yet.", response.body
   end
 
   test "dashboard renders without AWS credentials" do
@@ -198,9 +220,9 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
 
   private
 
-  def assert_category_card(category, name, count)
+  def assert_category_card(category, name, count, environment: environments(:course_development))
     assert_select "a.category-card[href=?]",
-      resources_path(category: category),
+      resources_path(environment_id: environment.id, category: category),
       count: 1 do
       assert_select "h2", name
       assert_select ".resource-count",
