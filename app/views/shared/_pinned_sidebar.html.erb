@@ -1,0 +1,29 @@
+<aside class="pinned-sidebar" aria-label="Pinned resources">
+  <% environment = current_environment %>
+  <% account_params = environment && !environment.demo? && (params[:environment_id].present? || multiple_live_environments?) ? { environment_id: environment.id } : {} %>
+  <div class="pinned-sidebar-heading">
+    <h2>Pinned resources</h2>
+    <span class="pinned-sidebar-count"><%= resources.size %></span>
+  </div>
+  <% if resources.empty? %>
+    <p class="pinned-sidebar-empty">Pin resources for quick access.</p>
+  <% else %>
+    <ul class="pinned-sidebar-list">
+      <% resources.each do |resource| %>
+        <li class="pinned-sidebar-item">
+          <%= link_to resources_path(account_params.merge(anchor: dom_id(resource))), class: "pinned-sidebar-link" do %>
+            <strong><%= resource.name %></strong>
+            <span><%= service_label(resource.service) %> · <%= resource.region.presence || "Global" %></span>
+          <% end %>
+          <%= button_to unpin_resource_path(resource), method: :patch,
+                params: account_params.merge(sidebar_return: (%w[dashboard home].include?(controller_name) ? "overview" : "inventory")),
+                form: { data: { turbo: false } }, class: "pinned-sidebar-unpin",
+                aria: { label: "Remove #{resource.name} from pinned sidebar" } do %>
+            <span aria-hidden="true">×</span>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+  <%= link_to "View all pinned resources", resources_path(account_params.merge(pinned: "1", visibility: "visible")), class: "pinned-sidebar-all" %>
+</aside>
