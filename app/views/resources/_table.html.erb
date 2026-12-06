@@ -21,7 +21,7 @@
            row_classes << "resource-row--pinned" if pinned
            row_classes << "resource-row--hidden" if hidden
            entries = resource_metadata_entries(resource) %>
-        <tr class="<%= row_classes.join(" ") %>">
+        <tr id="<%= dom_id(resource) %>" class="<%= row_classes.join(" ") %>">
           <th scope="row"><%= resource.name %></th>
           <td><%= category_label(resource.service) %></td>
           <td><%= provider_label(resource.provider) %></td>

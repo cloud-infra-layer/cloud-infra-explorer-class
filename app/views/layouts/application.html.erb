@@ -26,8 +26,14 @@
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <%= render "shared/navigation" %>
-    <main id="main-content" class="main-content" tabindex="-1">
-      <%= yield %>
-    </main>
+    <% show_sidebar = user_signed_in? && personalization_enabled? %>
+    <div class="<%= 'workspace-shell' if show_sidebar %>">
+      <% if show_sidebar %>
+        <%= render "shared/pinned_sidebar", resources: sidebar_pinned_resources %>
+      <% end %>
+      <main id="main-content" class="main-content" tabindex="-1">
+        <%= yield %>
+      </main>
+    </div>
   </body>
 </html>

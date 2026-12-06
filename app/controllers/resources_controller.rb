@@ -77,10 +77,6 @@ class ResourcesController < ApplicationController
 
   private
 
-  def personalization_enabled?
-    ENV["ENABLE_RESOURCE_PERSONALIZATION"] == "true"
-  end
-
   def require_personalization_access!
     return if personalization_enabled?
 
@@ -102,7 +98,11 @@ class ResourcesController < ApplicationController
       raise ActiveRecord::RecordNotFound
     end
 
-    redirect_to resources_path(listing_filters), status: :see_other, notice: message
+    if attribute == :pinned && !value && params[:sidebar_return] == "overview"
+      redirect_to root_path(listing_filters.slice(:environment_id)), status: :see_other, notice: message
+    else
+      redirect_to resources_path(listing_filters), status: :see_other, notice: message
+    end
   end
 
   def update_demo_session_personalization(resource_id, attribute, value)
