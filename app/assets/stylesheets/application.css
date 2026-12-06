@@ -832,3 +832,43 @@ p { margin: 0 0 1rem; }
   cursor: pointer;
 }
 .toast-close:hover { color: #14243b; }
+
+/* Persistent pinned resource quick access */
+.workspace-shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  max-width: 1600px;
+  margin: 0 auto;
+  align-items: start;
+}
+.workspace-shell > .main-content { min-width: 0; width: 100%; }
+.pinned-sidebar {
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  padding: 1.5rem 1rem;
+  background: #fff;
+  border-right: 1px solid #dce3ed;
+  min-height: min(26rem, 100vh);
+}
+.pinned-sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: 1rem; }
+.pinned-sidebar-heading h2 { font-size: .95rem; margin: 0; }
+.pinned-sidebar-count { color: #526176; font-size: .8rem; }
+.pinned-sidebar-empty { color: #526176; font-size: .875rem; }
+.pinned-sidebar-list { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .5rem; }
+.pinned-sidebar-item { display: flex; align-items: center; gap: .25rem; background: #f3f6fa; border: 1px solid #dce3ed; border-radius: .5rem; }
+.pinned-sidebar-link { flex: 1; min-width: 0; padding: .55rem .65rem; text-decoration: none; color: #14243b; overflow-wrap: anywhere; }
+.pinned-sidebar-link strong, .pinned-sidebar-link span { display: block; }
+.pinned-sidebar-link strong { font-size: .875rem; }
+.pinned-sidebar-link span { color: #526176; font-size: .75rem; }
+.pinned-sidebar-link:hover strong { text-decoration: underline; }
+.pinned-sidebar-unpin { background: transparent; border: 0; color: #526176; font: inherit; font-size: 1.2rem; cursor: pointer; padding: .4rem .6rem; }
+.pinned-sidebar-unpin:hover { color: #14243b; }
+.pinned-sidebar-unpin:focus-visible { outline: 3px solid #397ee5; outline-offset: -3px; }
+.pinned-sidebar-all { font-size: .85rem; }
+.resource-row:target { outline: 2px solid #397ee5; outline-offset: -2px; background: #e8eff8; }
+@media (max-width: 900px) {
+  .workspace-shell { grid-template-columns: minmax(0, 1fr); }
+  .pinned-sidebar { position: static; min-height: 0; max-height: 16rem; border-right: 0; border-bottom: 1px solid #dce3ed; }
+}
