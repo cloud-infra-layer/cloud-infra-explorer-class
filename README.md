@@ -197,7 +197,7 @@ To run with only Demo Mode (`Sample Environment`), only OAuth credentials (or lo
 - `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth app credentials (`/auth/github/callback`)
 - `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_APP_PRINCIPAL_ARN` / `AWS_REGION=us-east-1` / `AWS_STS_REGIONAL_ENDPOINTS=regional`: Internal host IAM user credentials allowed to call `sts:AssumeRole` on user-connected read-only roles
 - `SANDBOX_DEMO_ROLE_ARN` / `SANDBOX_DEMO_EXTERNAL_ID` (optional): Shared read-only sandbox role ARN and server-side External ID so evaluators without an AWS account can paste `SANDBOX_DEMO_ROLE_ARN` on `/environments/new` without matching their random workspace External ID
-- `SOLID_QUEUE_IN_PUMA=true`: Runs `Solid Queue` background scan workers inside the `web` process
+- `SOLID_QUEUE_IN_PUMA=true` (optional for single-process local development only; leave unset on Heroku where the `Procfile` `worker` dyno runs `bundle exec ./bin/jobs` independently)
 - `ENABLE_RESOURCE_PERSONALIZATION=true`: Enables pin/unpin/hide/restore actions (PostgreSQL-backed on live accounts; session-only in Demo Mode)
 - `ENABLE_MANUAL_SCANS=true`: Enables background resource and cost scans (`ScansController` + `EnvironmentScanJob`)
 
