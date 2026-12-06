@@ -16,7 +16,7 @@
             <span><%= service_label(resource.service) %> · <%= resource.region.presence || "Global" %></span>
           <% end %>
           <%= button_to unpin_resource_path(resource), method: :patch,
-                params: account_params.merge(sidebar_return: (%w[dashboard home].include?(controller_name) ? "overview" : "inventory")),
+                params: account_params.merge(controller_name == "resources" ? @listing_filters.to_h : {}).merge(sidebar_return: (%w[dashboard home].include?(controller_name) ? "overview" : "inventory")),
                 form: { data: { turbo: false } }, class: "pinned-sidebar-unpin",
                 aria: { label: "Remove #{resource.name} from pinned sidebar" } do %>
             <span aria-hidden="true">×</span>
