@@ -8,7 +8,8 @@ class ApplicationController < ActionController::Base
   before_action :require_authentication
 
   helper_method :current_user, :current_workspace, :user_signed_in?, :current_environment,
-    :multiple_live_environments?, :resource_pinned?, :resource_hidden?
+    :multiple_live_environments?, :resource_pinned?, :resource_hidden?,
+    :personalization_enabled?, :sidebar_pinned_resources
 
   private
 
@@ -53,6 +54,25 @@ class ApplicationController < ActionController::Base
     return nil unless user_signed_in?
 
     @connected_environment ||= resolve_selected_environment(params[:environment_id])
+  end
+
+  def personalization_enabled?
+    ENV["ENABLE_RESOURCE_PERSONALIZATION"] == "true"
+  end
+
+  def sidebar_pinned_resources
+    return [] unless user_signed_in? && personalization_enabled?
+
+    environment = current_environment
+    return [] unless environment
+
+    scope = environment.resources.where(provider: "aws")
+    scope = if environment.demo?
+      exclude_demo_hidden(scope.where(id: demo_pinned_ids))
+    else
+      scope.visible.where(pinned: true)
+    end
+    scope.order(:name, :id).to_a
   end
 
   def demo_pinned_ids
