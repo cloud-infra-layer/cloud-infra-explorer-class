@@ -147,3 +147,14 @@ GitHub Actions runs RSpec, Minitest, and Cucumber on pull requests and pushes to
 seed verification. CI tests use synthetic data and stubbed AWS responses; live
 sandbox verification is separate and uses authorized read-only credentials.
 Check the current commit's CI results before claiming that its tests pass.
+
+## SimpleCov merged coverage
+
+SimpleCov is configured in `.simplecov` and loaded by `test/test_helper.rb`,
+`spec/spec_helper.rb`, and `features/support/env.rb`. Running `bin/rails test`,
+`bundle exec rspec`, and `bundle exec cucumber` sequentially within one hour
+merges all three suites into `coverage/index.html` and `coverage/.last_run.json`.
+Minimum coverage thresholds are intentionally omitted from `.simplecov` so
+individual suite runs do not fail before all suites merge; the CI `test` job
+uploads the merged `coverage/` report artifact (the merged floor check is
+deferred to Phase 6).

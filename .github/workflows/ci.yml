@@ -116,6 +116,14 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432
         run: bundle exec cucumber
 
+      - name: Upload SimpleCov merged coverage report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simplecov-report
+          path: coverage/
+          if-no-files-found: ignore
+
   system-test:
     runs-on: ubuntu-latest
 
