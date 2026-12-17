@@ -22,46 +22,49 @@ When("I open the stack {string}") do |name|
   within(".stacks-panel") { click_link name }
 end
 
-Then("I should see role-ordered members {string}, {string}, and {string}") do |r1, r2, r3|
-  roles = all(".stack-member-list .role-label-badge").map(&:text)
-  expect(roles).to eq([ r1, r2, r3 ])
+Then("I should see the group filter header for {string}") do |name|
+  within(".group-filter-panel") do
+    expect(page).to have_text(name)
+  end
 end
 
-Then("I should not see stack editing controls") do
+Then("I should not see group editing controls") do
   expect(page).not_to have_link("Edit group")
   expect(page).not_to have_button("Delete group")
-  expect(page).not_to have_button("Add resource")
+  expect(page).not_to have_css(".group-assign-details")
 end
 
-When("I create a stack named {string} of type {string} with summary {string}") do |name, type_label, summary|
+When("I create a group named {string} with summary {string}") do |name, summary|
   click_link "+ New group"
   fill_in "Group name", with: name
-  select type_label, from: "Group type"
-  fill_in "Summary", with: summary
+  fill_in "Summary (optional)", with: summary
   click_button "Create group"
 end
 
-When("I assign {string} to the stack with role {string}") do |resource_name, role_label|
-  within("section[aria-label='Add resource to group']") do
-    option = find("select option", text: /\A#{Regexp.escape(resource_name)}/).text
-    select option, from: "Resource"
-    fill_in "Role", with: role_label
-    click_button "Add resource"
+When("I tag {string} with group {string}") do |resource_name, group_name|
+  within("tbody tr", text: resource_name) do
+    find("details.group-assign-details summary").click
+    select group_name, from: "resource_group_id"
+    click_button "Add"
   end
 end
 
-Then("I should see {string} in role {string}") do |resource_name, role_label|
-  within(".stack-member-card", text: resource_name) do
-    expect(page).to have_css(".role-label-badge", text: role_label)
+Then("I should see group tag {string} on {string}") do |group_name, resource_name|
+  within("tbody tr", text: resource_name) do
+    expect(page).to have_css(".group-tag-link", text: group_name)
   end
 end
 
-When("I remove {string} from the stack") do |resource_name|
-  within(".stack-member-card", text: resource_name) do
-    click_button "Remove"
+When("I remove group tag {string} from {string}") do |group_name, resource_name|
+  within("tbody tr", text: resource_name) do
+    within(".group-tag-item", text: group_name) do
+      click_button "×"
+    end
   end
 end
 
-When("I delete the stack") do
-  click_button "Delete group"
+When("I delete the group") do
+  within(".group-filter-panel") do
+    click_button "Delete group"
+  end
 end

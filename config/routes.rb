@@ -22,12 +22,8 @@ Rails.application.routes.draw do
     resources :scans, only: :create
   end
 
-  resources :resource_groups, path: "groups", only: %i[show new create edit update destroy] do
-    member do
-      post :add_member
-      delete :remove_member
-    end
-  end
+  resources :resource_groups, path: "groups", only: %i[new create edit update destroy]
+  resources :resource_group_memberships, path: "group_memberships", only: %i[create destroy]
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.

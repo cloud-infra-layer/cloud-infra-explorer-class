@@ -18,16 +18,8 @@
     </div>
     <button type="button" class="toast-close" aria-label="Dismiss scan notification" data-action="toast#close">&times;</button>
   </div>
-<% elsif flash[:notice].present? %>
-  <div class="toast-popup toast-popup--notice" role="status" data-controller="toast" data-toast-auto-dismiss-value="true">
-    <div class="toast-popup-body"><%= flash[:notice] %></div>
-    <button type="button" class="toast-close" aria-label="Dismiss notification" data-action="toast#close">&times;</button>
-  </div>
-<% elsif flash[:alert].present? %>
-  <div class="toast-popup toast-popup--alert" role="alert" data-controller="toast">
-    <div class="toast-popup-body"><%= flash[:alert] %></div>
-    <button type="button" class="toast-close" aria-label="Dismiss alert" data-action="toast#close">&times;</button>
-  </div>
+<% else %>
+  <%= render "shared/flash_toast" %>
 <% end %>
 
 <% if @demo_mode %>
@@ -103,9 +95,6 @@
         </p>
       </div>
       <div class="health-panel-actions">
-        <span class="health-pill health-pill--<%= @health_report[:posture] %>">
-          <%= @health_report[:posture_label] %>
-        </span>
         <% if @health_report[:total_count].positive? %>
           <%= link_to "View at-risk resources", resources_path(env_query.merge(health: "at_risk")), class: "cost-chart-range" %>
         <% end %>
@@ -226,7 +215,7 @@
     <div class="health-panel-header">
       <h2 class="health-panel-title">Resource Groups</h2>
       <% if user_signed_in? && !@demo_mode %>
-        <%= link_to "+ New group", new_resource_group_path(environment_id: @connected_environment.id), class: "inventory-button" %>
+        <%= link_to "+ New group", new_resource_group_path(environment_id: @connected_environment.id), class: "cost-chart-range" %>
       <% end %>
     </div>
 
@@ -237,12 +226,13 @@
         <% @stack_cards.each do |card| %>
           <% group = card[:group] %>
           <% health = card[:health] %>
-          <%= link_to resource_group_path(group, env_query), class: "stack-card" do %>
+          <%= link_to resources_path(env_query.merge(group_id: group.id)), class: "stack-card" do %>
             <div class="stack-card-top">
-              <span class="stack-type-badge stack-type-badge--<%= group.group_type %>"><%= group.type_label %></span>
-              <span class="health-pill health-pill--<%= health[:posture] %>"><%= health[:posture_label] %></span>
+              <h3 class="stack-card-title"><%= group.name %></h3>
+              <span class="health-pill health-pill--<%= health[:posture] %>">
+                <%= health[:total_count].zero? ? "Healthy" : pluralize(health[:total_count], "risk") %>
+              </span>
             </div>
-            <h3 class="stack-card-title"><%= group.name %></h3>
             <% if group.summary.present? %>
               <p class="stack-card-summary"><%= group.summary %></p>
             <% end %>

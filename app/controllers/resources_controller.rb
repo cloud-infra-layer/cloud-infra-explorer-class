@@ -34,11 +34,22 @@ class ResourcesController < ApplicationController
     @personalization_enabled = personalization_enabled?
     @page_title = "Inventory"
 
+    @environment_groups = @connected_environment ? @connected_environment.resource_groups.order(:name, :id).to_a : []
+    @selected_group = if params[:group_id].present?
+      raise ActiveRecord::RecordNotFound unless @connected_environment
+
+      @connected_environment.resource_groups.find(params[:group_id])
+    end
+
     base_scope = @connected_environment ? @connected_environment.resources.where(provider: "aws") : Resource.none
     @available_regions = base_scope.where.not(region: [ nil, "" ]).distinct.order(:region).pluck(:region)
     @listing_filters = listing_filters
 
     @resources = base_scope
+    if @selected_group
+      @resources = @resources.joins(:resource_group_memberships)
+        .where(resource_group_memberships: { resource_group_id: @selected_group.id })
+    end
     if @service.present?
       @resources = @resources.where(service: @service)
     else
@@ -53,14 +64,14 @@ class ResourcesController < ApplicationController
       @resources = exclude_demo_hidden(@resources) if @visibility == "visible"
       @resources = (hidden_ids.any? ? @resources.where(id: hidden_ids) : @resources.none) if @visibility == "hidden"
       @resources = (pinned_ids.any? ? @resources.where(id: pinned_ids) : @resources.none) if @pinned_only
-      @resources = @resources.includes(:environment).search(@query).to_a.sort_by do |resource|
+      @resources = @resources.includes(:environment, :resource_group_memberships, :resource_groups).search(@query).to_a.sort_by do |resource|
         [ pinned_ids.include?(resource.id) ? 0 : 1, resource.name.to_s.downcase, resource.resource_id.to_s ]
       end
     else
       @resources = @resources.visible if @visibility == "visible"
       @resources = @resources.hidden if @visibility == "hidden"
       @resources = @resources.where(pinned: true) if @pinned_only
-      @resources = @resources.includes(:environment).search(@query).pinned_first
+      @resources = @resources.includes(:environment, :resource_group_memberships, :resource_groups).search(@query).pinned_first
     end
 
     @resources = @resources.to_a
@@ -68,6 +79,7 @@ class ResourcesController < ApplicationController
     if @selected_health == "at_risk"
       @resources = @resources.select { |resource| @health_by_resource_id.dig(resource.id, :severity) != "healthy" }
     end
+    @group_cost_summary = ResourceGroup.member_cost_summary(@resources) if @selected_group
   end
 
   PERSONALIZATION_NOTICES = {
@@ -169,36 +181,6 @@ class ResourcesController < ApplicationController
   end
 
   def listing_filters
-    filters = {}
-    env_id = params[:environment_id].presence
-    if env_id && user_signed_in? && current_workspace.environments.live.exists?(id: env_id)
-      filters[:environment_id] = env_id.to_i
-    elsif @connected_environment && !@connected_environment.demo? && @live_environments&.many?
-      filters[:environment_id] = @connected_environment.id
-    end
-
-    query = params[:q]
-    filters[:q] = query.strip if query.is_a?(String) && query.strip.present?
-    filters[:service] = params[:service] if Resource::SERVICES.include?(params[:service])
-
-    region = params[:region].is_a?(String) ? params[:region].strip.presence : nil
-    filters[:region] = region if region.present?
-
-    visibility = params[:visibility].is_a?(String) ? params[:visibility].strip.presence : nil
-    filters[:visibility] = visibility if visibility.present? && visibility != "all" && VISIBILITIES.include?(visibility)
-
-    filters[:pinned] = "1" if params[:pinned].to_s.in?(%w[1 true])
-    filters[:health] = "at_risk" if params[:health].to_s.strip == "at_risk"
-
-    categories = requested_categories.select { |key| Resource::CATEGORIES.key?(key) }
-    if categories.any?
-      if categories.size == 1
-        filters[:category] = categories.first
-      else
-        filters[:categories] = categories
-      end
-    end
-
-    filters
+    sanitized_inventory_filters(selected_environment: @connected_environment, live_environments: @live_environments)
   end
 end

@@ -5,18 +5,7 @@
     <%= link_to "Connect Account", new_environment_path, class: "inventory-button" %>
   </div>
 
-  <% if flash[:notice].present? %>
-    <div class="toast-popup toast-popup--notice" role="status" data-controller="toast" data-toast-auto-dismiss-value="true">
-      <div class="toast-popup-body"><%= flash[:notice] %></div>
-      <button type="button" class="toast-close" aria-label="Dismiss notification" data-action="toast#close">&times;</button>
-    </div>
-  <% end %>
-  <% if flash[:alert].present? %>
-    <div class="toast-popup toast-popup--alert" role="alert" data-controller="toast">
-      <div class="toast-popup-body"><%= flash[:alert] %></div>
-      <button type="button" class="toast-close" aria-label="Dismiss alert" data-action="toast#close">&times;</button>
-    </div>
-  <% end %>
+  <%= render "shared/flash_toast" %>
 
   <% if @environments.empty? %>
     <div class="empty-accounts-state">

@@ -35,8 +35,14 @@ Given("a live environment has healthy compute and database resources") do
   )
 end
 
-Then("the system health posture should be {string}") do |label|
+Then("I should see {string} in the system health panel") do |text|
   within(".health-panel") do
-    expect(page).to have_css(".health-pill", text: label)
+    expect(page).to have_text(text)
+  end
+end
+
+When("I expand the health details for {string}") do |resource_name|
+  within("tbody tr", text: resource_name) do
+    find("details.resource-health-details summary").click
   end
 end

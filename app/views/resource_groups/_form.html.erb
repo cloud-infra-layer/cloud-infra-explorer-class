@@ -19,22 +19,12 @@
   </div>
 
   <div class="form-field">
-    <%= form.label :group_type, "Group type" %>
-    <%= form.select :group_type, ResourceGroup::GROUP_TYPES.map { |t| [ ResourceGroup::GROUP_TYPE_LABELS.fetch(t), t ] } %>
-  </div>
-
-  <div class="form-field">
-    <%= form.label :summary, "Summary" %>
-    <%= form.text_area :summary, rows: 3, placeholder: "How these resources work together." %>
-  </div>
-
-  <div class="form-field">
-    <%= form.label :learning_objective, "Architecture notes" %>
-    <%= form.text_area :learning_objective, rows: 3, placeholder: "Operational dependencies, failover behavior, or cost drivers." %>
+    <%= form.label :summary, "Summary (optional)" %>
+    <%= form.text_area :summary, rows: 3, placeholder: "Purpose, dependencies, or notes for this group." %>
   </div>
 
   <div class="form-actions">
-    <%= form.submit submit_label, class: "inventory-button" %>
+    <%= form.submit submit_label, class: "refresh-button" %>
     <%= link_to "Cancel", cancel_path, class: "cost-chart-range" %>
   </div>
 <% end %>

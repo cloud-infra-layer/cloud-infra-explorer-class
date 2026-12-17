@@ -8,5 +8,5 @@
         resource_group: @resource_group,
         environment: @environment,
         submit_label: "Save group",
-        cancel_path: resource_group_path(@resource_group) %>
+        cancel_path: resources_path(environment_id: @environment.id, group_id: @resource_group.id) %>
 </section>

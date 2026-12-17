@@ -10,14 +10,17 @@ RSpec.describe "System health signals and inventory filtering", type: :request d
     doc = Nokogiri::HTML(response.body)
     health_panel = doc.at_css(".health-panel")
     expect(health_panel).not_to be_nil
-    expect(health_panel.at_css(".health-pill").text.strip).to eq("At Risk")
-    expect(health_panel.text).to include("AWS Bedrock spend accelerating", "demo-app-db", "Demo staging server")
+    expect(health_panel.at_css(".health-panel-header .health-pill")).to be_nil
+    expect(health_panel.text).to include("1 critical", "2 warnings", "AWS Bedrock spend accelerating", "demo-app-db", "Demo staging server")
 
     get resources_path(health: "at_risk")
     expect(response).to have_http_status(:ok)
     inv_doc = Nokogiri::HTML(response.body)
     names = inv_doc.css("tbody th[scope='row']").map { |cell| cell.text.strip }
     expect(names).to contain_exactly("Demo staging server", "demo-app-db")
+    expect(inv_doc.css("details.resource-health-details summary .health-pill").map { |el| el.text.strip }).to all(include("Warning"))
+    expect(inv_doc.css("details.resource-health-details .health-details-body").map(&:text).join(" ")).to include("Single-AZ")
+    expect(inv_doc.at_css(".inventory-footer-actions a.cost-chart-range").text.strip).to eq("Back to overview")
     expect(inv_doc.css("a.console-link").map { |link| link["href"] }).to all(start_with("https://"))
   end
 

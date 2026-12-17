@@ -4,17 +4,14 @@ RSpec.describe ResourceGroup, type: :model do
   let(:workspace) { Workspace.create!(name: "Stack Model Spec") }
   let(:environment) { workspace.environments.create!(name: "Prod", provider: "aws", region: "us-east-1") }
 
-  it "validates names, group types, and prevents cross-environment memberships" do
-    group = environment.resource_groups.create!(name: "Web Tier", group_type: "application")
-    duplicate = environment.resource_groups.build(name: "Web Tier", group_type: "blueprint")
+  it "validates names and prevents cross-environment memberships" do
+    group = environment.resource_groups.create!(name: "Web Tier")
+    duplicate = environment.resource_groups.build(name: "Web Tier")
     expect(duplicate).not_to be_valid
-
-    bad_type = environment.resource_groups.build(name: "Bad", group_type: "invalid")
-    expect(bad_type).not_to be_valid
 
     other_env = workspace.environments.create!(name: "Other", provider: "aws", region: "us-west-2")
     other_resource = other_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-other-env", name: "Other", region: "us-west-2", metadata: {})
-    bad_membership = group.resource_group_memberships.build(resource: other_resource, role_label: "App", position: 0)
+    bad_membership = group.resource_group_memberships.build(resource: other_resource)
     expect(bad_membership).not_to be_valid
     expect(bad_membership.errors[:resource]).to include("must belong to the same environment as the group")
   end
@@ -34,8 +31,8 @@ RSpec.describe ResourceGroup, type: :model do
 
   it "cascades membership deletes when ResourceSync reconciles missing resources via delete_all" do
     ec2 = environment.resources.create!(provider: "aws", service: "ec2", resource_id: "i-stale-stack", name: "Stale Box", region: "us-east-1", metadata: {})
-    group = environment.resource_groups.create!(name: "Web", group_type: "pipeline")
-    membership = group.resource_group_memberships.create!(resource: ec2, role_label: "Web Tier", position: 0)
+    group = environment.resource_groups.create!(name: "Web")
+    membership = group.resource_group_memberships.create!(resource: ec2)
 
     expect {
       ResourceSync.new(environment: environment).call(resources: [], reconcile_services: %w[ec2], reconcile_regions: { "ec2" => %w[us-east-1] })

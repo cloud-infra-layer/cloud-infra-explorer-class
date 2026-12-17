@@ -205,44 +205,29 @@ Environment.transaction do
   demo_groups = [
     {
       name: "3-Tier Web Application",
-      group_type: "application",
-      summary: "Stateless web compute backed by a managed relational database and static asset bucket.",
-      learning_objective: "Web tier depends on RDS and S3; demo-app-db runs Single-AZ (Availability Zone single point of failure).",
+      summary: "Web tier backed by Single-AZ PostgreSQL and static S3 assets.",
       members: [
-        { service: "ec2", resource_id: "i-0123456789abcdef0", role_label: "Web Tier",
-          notes: "Serves incoming HTTP traffic and references static S3 assets." },
-        { service: "rds", resource_id: "demo-app-db", role_label: "Primary DB",
-          notes: "PostgreSQL store running Single-AZ; triggers a resilience warning." },
-        { service: "s3", resource_id: "course-explorer-demo-assets", role_label: "Asset Store",
-          notes: "Static web assets bucket (no per-resource monthly cost estimate)." }
+        %w[ec2 i-0123456789abcdef0],
+        %w[rds demo-app-db],
+        %w[s3 course-explorer-demo-assets]
       ]
     },
     {
       name: "Async Worker & Log Pipeline",
-      group_type: "pipeline",
-      summary: "Background worker writing operational logs and periodic backups to durable object storage.",
-      learning_objective: "Separates asynchronous job capacity from web traffic and tracks log and backup storage growth.",
+      summary: "Background worker writing logs and periodic backups to S3.",
       members: [
-        { service: "ec2", resource_id: "i-0123456789abcdef1", role_label: "Worker Tier",
-          notes: "Runs background jobs independently of the web tier." },
-        { service: "s3", resource_id: "course-explorer-demo-logs", role_label: "Log Sink",
-          notes: "High-object-count operational logs bucket." },
-        { service: "s3", resource_id: "course-explorer-demo-backups", role_label: "Backup Vault",
-          notes: "Durable backup archive bucket." }
+        %w[ec2 i-0123456789abcdef1],
+        %w[s3 course-explorer-demo-logs],
+        %w[s3 course-explorer-demo-backups]
       ]
     },
     {
       name: "GenAI Inference Lab",
-      group_type: "blueprint",
-      summary: "Foundation models paired with an analytics database for LLM-backed features.",
-      learning_objective: "Pairs fixed per-model estimates with the account-wide AWS Bedrock spend acceleration warning on Overview.",
+      summary: "Bedrock foundation models paired with an analytics database.",
       members: [
-        { service: "bedrock", resource_id: "amazon.nova-lite-v1:0", role_label: "Fast Model",
-          notes: "Multimodal lightweight foundation model." },
-        { service: "bedrock", resource_id: "anthropic.claude-3-haiku-20240307-v1:0", role_label: "Reasoning Model",
-          notes: "Text inference foundation model." },
-        { service: "rds", resource_id: "demo-analytics-db", role_label: "Analytics Store",
-          notes: "Multi-AZ MySQL database storing prompt and evaluation telemetry." }
+        %w[bedrock amazon.nova-lite-v1:0],
+        %w[bedrock anthropic.claude-3-haiku-20240307-v1:0],
+        %w[rds demo-analytics-db]
       ]
     }
   ]
@@ -250,22 +235,12 @@ Environment.transaction do
   resources_by_key = environment.resources.index_by { |r| [ r.service, r.resource_id ] }
   demo_groups.each do |group_attrs|
     group = environment.resource_groups.find_or_initialize_by(name: group_attrs.fetch(:name))
-    group.assign_attributes(
-      group_type: group_attrs.fetch(:group_type),
-      summary: group_attrs.fetch(:summary),
-      learning_objective: group_attrs.fetch(:learning_objective)
-    )
+    group.assign_attributes(summary: group_attrs.fetch(:summary))
     group.save!
 
-    group_attrs.fetch(:members).each_with_index do |member_attrs, idx|
-      resource = resources_by_key.fetch([ member_attrs.fetch(:service), member_attrs.fetch(:resource_id) ])
-      membership = group.resource_group_memberships.find_or_initialize_by(resource: resource)
-      membership.assign_attributes(
-        role_label: member_attrs.fetch(:role_label),
-        position: idx,
-        notes: member_attrs.fetch(:notes)
-      )
-      membership.save!
+    group_attrs.fetch(:members).each do |service, resource_id|
+      resource = resources_by_key.fetch([ service, resource_id ])
+      group.resource_group_memberships.find_or_create_by!(resource: resource)
     end
   end
 end

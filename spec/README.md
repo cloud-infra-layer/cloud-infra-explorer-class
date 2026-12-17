@@ -76,8 +76,8 @@ does not load Minitest's `test_helper.rb` or runner.
 | `spec/requests/sessions_spec.rb` | Auth & guest Demo Mode | Unauthenticated guest access to `/` and `/resources`, session-only demo pin/hide isolation, protected `/environments` and `/scans`, and Google/GitHub OAuth login/logout |
 | `spec/services/health_evaluator_spec.rb` | Additional RSpec coverage | EC2/RDS health thresholds, single-finding-per-resource deduplication, cost MoM surge ranking, partial scan priority, Overview 5-item cap, and account vs. member signal separation |
 | `spec/requests/health_monitoring_spec.rb` | Additional RSpec coverage | Overview posture badge, `?health=at_risk` inventory filtering, safe HTTPS `console_url` filtering, `$0` Cost Explorer Y-axis ticks, and non-doubled `"AWS ..."` labels |
-| `spec/models/resource_group_spec.rb` | Additional RSpec coverage | Enterprise `group_type` validation, cross-environment rejection, member-only cost estimates (including Bedrock), and `ON DELETE CASCADE` under `ResourceSync` `delete_all` |
-| `spec/requests/resource_groups_spec.rb` | Additional RSpec coverage | Guest read-only demo group views, workspace/IDOR isolation, live group CRUD + member assignment/removal, HTML escaping, and safe environment disconnect |
+| `spec/models/resource_group_spec.rb` | Additional RSpec coverage | Name uniqueness validation, cross-environment rejection, member-only cost estimates (including Bedrock), and `ON DELETE CASCADE` under `ResourceSync` `delete_all` |
+| `spec/requests/resource_groups_spec.rb` | Additional RSpec coverage | Guest read-only demo group filters, workspace/IDOR isolation, live group CRUD + inline inventory tagging/untagging, HTML escaping, and safe environment disconnect |
 | `spec/helpers/resources_helper_spec.rb` | Additional RSpec coverage | Cost Explorer `service_code` label normalization (no `"AWS AWS ..."` double prefix) and distinct fallback chart color assignment |
 
 The ResourceSync specs also exercise input immutability, clearing optional fields,

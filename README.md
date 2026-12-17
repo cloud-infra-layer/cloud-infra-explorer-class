@@ -15,7 +15,7 @@ The project is being developed by a four-person team for Columbia University's C
 > `Sample Environment` in Demo Mode: inspect **System Health**,
 > explore **Resource Groups**, review **Cost Explorer** spend trends,
 > and search, filter, or session-curate inventory. Sign in with **Google** or
-> **GitHub** OAuth when you are ready to build custom stacks or open **Cloud
+> **GitHub** OAuth when you are ready to create custom resource groups or open **Cloud
 > Accounts** (`Connect Account`) to link an AWS account via a read-only
 > cross-account IAM role (`sts:AssumeRole` + `ExternalId`). Automated RSpec,
 > Minitest, Cucumber, and system suites cover all workflows with stubbed/mocked
@@ -25,7 +25,7 @@ The project is being developed by a four-person team for Columbia University's C
 
 1. Open the deployment link above—no login required—to land directly on **Overview** in **Demo Mode** (`Sample Environment`).
 2. Review **System Health** (click **View at-risk resources** to jump to filtered Inventory), open any **Resource Groups** card (e.g., `3-Tier Web Application`, `GenAI Inference Lab`) to see role-ordered members and architecture notes, try the **Cost Explorer** time ranges, and test search and session-scoped pin/hide in **Inventory**.
-3. Sign in with **Google** or **GitHub** to unlock workspace-scoped custom stacks and **Cloud Accounts**, then create a read-only IAM role in your AWS account using the displayed **Account ID**, **External ID**, and read-only policy (and activate **IAM user and role access to Billing information** + open **Cost Explorer** once), and submit the Role ARN to run an async multi-region and Cost Explorer scan.
+3. Sign in with **Google** or **GitHub** to unlock workspace-scoped custom resource groups and **Cloud Accounts**, then create a read-only IAM role in your AWS account using the displayed **Account ID**, **External ID**, and read-only policy (and activate **IAM user and role access to Billing information** + open **Cost Explorer** once), and submit the Role ARN to run an async multi-region and Cost Explorer scan.
 
 ## Project Overview
 
@@ -191,7 +191,7 @@ bin/rails db:prepare
 bin/rails db:seed
 ```
 
-`db:prepare` creates the local database and loads the schema. `db:seed` loads fictional `us-east-1` resources, monthly spend snapshots (including the Nov 2026 `Amazon Bedrock` spend trend), and 3 seeded `ResourceGroup` stacks into the read-only `Sample Environment` for Demo Mode (no AWS credentials required; rerunning seeds is idempotent while keeping Demo Mode pin/hide changes isolated to each user's HTTP session).
+`db:prepare` creates the local database and loads the schema. `db:seed` loads fictional `us-east-1` resources, monthly spend snapshots (including the Nov 2026 `Amazon Bedrock` spend trend), and 3 seeded `ResourceGroup` saved views into the read-only `Sample Environment` for Demo Mode (no AWS credentials required; rerunning seeds is idempotent while keeping Demo Mode pin/hide changes isolated to each user's HTTP session).
 
 ### 6. Configure OAuth and AWS (Optional for Live Accounts)
 

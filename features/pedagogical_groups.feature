@@ -1,31 +1,35 @@
-Feature: Enterprise resource groups and architecture notes
+Feature: Enterprise resource groups and inventory filtering
   As a cloud engineer or team lead
-  I want resources organized into role-ordered groups with architecture notes
-  So that I understand service relationships and failure points across my account
+  I want to organize resources into tagged groups and filter inventory by group
+  So that I can inspect workload cost estimates and surface risks together
 
   @unauthenticated
-  Scenario: Guest explores seeded resource groups in Demo Mode
+  Scenario: Guest filters demo inventory by seeded resource groups
     Given the Sample Environment demo data is seeded
     When I visit the dashboard
     Then I should see stack cards for "3-Tier Web Application", "Async Worker & Log Pipeline", and "GenAI Inference Lab"
     When I open the stack "3-Tier Web Application"
-    Then I should see role-ordered members "Web Tier", "Primary DB", and "Asset Store"
-    And I should see "Architecture Notes"
-    And I should see "no estimate"
-    And I should not see stack editing controls
+    Then I should see the group filter header for "3-Tier Web Application"
+    And the resource results should include "Demo web server"
+    And the resource results should include "demo-app-db"
+    And the resource results should include "Demo application assets"
+    And the resource results should not include "Demo staging server"
+    And I should not see group editing controls
 
-  Scenario: Signed-in user creates a custom group, assigns a resource, and removes it
+  Scenario: Signed-in user creates a custom group, tags a resource in inventory, and removes it
     Given the application has an empty resource inventory
     And the application contains an EC2 instance named "checkout-api"
     When I visit the dashboard
-    And I create a stack named "Checkout Service" of type "Application" with summary "Handles customer orders"
-    And I assign "checkout-api" to the stack with role "API Tier"
-    Then I should see "checkout-api" in role "API Tier"
+    And I create a group named "Checkout Service" with summary "Handles customer orders"
+    And I click "Show all"
+    And I tag "checkout-api" with group "Checkout Service"
+    Then I should see group tag "Checkout Service" on "checkout-api"
     When I visit the dashboard
     Then I should see a stack card for "Checkout Service"
     When I open the stack "Checkout Service"
-    And I remove "checkout-api" from the stack
-    Then I should see "No resources are assigned to this group yet."
-    When I delete the stack
+    Then the resource results should include "checkout-api"
+    When I remove group tag "Checkout Service" from "checkout-api"
+    Then I should see "No resources match the current filters."
+    When I delete the group
     Then I should see "Deleted group Checkout Service."
-    And I should not see a stack card for "Checkout Service"
+    And the resource results should include "checkout-api"

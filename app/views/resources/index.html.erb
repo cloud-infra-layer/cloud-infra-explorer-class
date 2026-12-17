@@ -1,7 +1,6 @@
 <% content_for :title, "#{@page_title} | Cloud Infrastructure Explorer" %>
-<% if flash[:notice].present? %>
-  <p class="inventory-notice" role="status"><%= flash[:notice] %></p>
-<% end %>
+<%= render "shared/flash_toast" %>
+
 <% if @demo_mode %>
   <%= render "shared/demo_banner",
         signed_in_message: "Showing sample inventory. Pin and hide changes apply only to your current session; connect your cloud account to manage live resources.",
@@ -10,29 +9,61 @@
   <p class="empty-state">Pinning, hiding, and restoring are currently unavailable.</p>
 <% end %>
 
-<nav class="inventory-categories" aria-label="Category filters" data-filtered="<%= @category_filter_active %>">
-  <% Resource::CATEGORIES.each do |key, config| %>
-    <% selected = !@category_filter_active || @selected_categories.include?(key) %>
-    <% next_categories = if !@category_filter_active
-         [ key ]
-       elsif @selected_categories.include?(key)
-         @selected_categories - [ key ]
-       else
-         @selected_categories + [ key ]
-       end %>
-    <% path_filters = @listing_filters.except(:category, :categories) %>
-    <% href = if next_categories.empty? || next_categories.size == Resource::CATEGORIES.size
-         resources_path(path_filters)
-       elsif next_categories.size == 1
-         resources_path(path_filters.merge(category: next_categories.first))
-       else
-         resources_path(path_filters.merge(categories: next_categories))
-       end %>
-    <%= link_to config.fetch(:label), href,
-          class: [ "inventory-category", ("is-active" if selected) ],
-          aria: { pressed: selected } %>
+<% if @selected_group %>
+  <section class="content-panel group-filter-panel" aria-label="Active resource group">
+    <div class="health-panel-header">
+      <div>
+        <h2 class="health-panel-title"><%= @selected_group.name %></h2>
+        <% if @selected_group.summary.present? %>
+          <p class="health-panel-subtitle"><%= @selected_group.summary %></p>
+        <% end %>
+        <p class="stack-card-meta">
+          <span><%= pluralize(@resources.size, "resource") %></span>
+          <span>· <%= format_stack_cost_summary(@group_cost_summary) %></span>
+        </p>
+      </div>
+      <div class="health-panel-actions">
+        <%= link_to "Show all", resources_path(@listing_filters.except(:group_id)), class: "cost-chart-range" %>
+        <% if user_signed_in? && !@demo_mode %>
+          <%= link_to "Edit group", edit_resource_group_path(@selected_group), class: "cost-chart-range" %>
+          <%= button_to "Delete group", resource_group_path(@selected_group), method: :delete,
+                class: "cost-chart-range cost-chart-range--danger",
+                form: { data: { turbo: false, turbo_confirm: "Delete resource group #{@selected_group.name}?" } } %>
+        <% end %>
+      </div>
+    </div>
+  </section>
+<% end %>
+
+<div class="inventory-toolbar-top">
+  <nav class="inventory-categories" aria-label="Category filters" data-filtered="<%= @category_filter_active %>">
+    <% Resource::CATEGORIES.each do |key, config| %>
+      <% selected = !@category_filter_active || @selected_categories.include?(key) %>
+      <% next_categories = if !@category_filter_active
+           [ key ]
+         elsif @selected_categories.include?(key)
+           @selected_categories - [ key ]
+         else
+           @selected_categories + [ key ]
+         end %>
+      <% path_filters = @listing_filters.except(:category, :categories) %>
+      <% href = if next_categories.empty? || next_categories.size == Resource::CATEGORIES.size
+           resources_path(path_filters)
+         elsif next_categories.size == 1
+           resources_path(path_filters.merge(category: next_categories.first))
+         else
+           resources_path(path_filters.merge(categories: next_categories))
+         end %>
+      <%= link_to config.fetch(:label), href,
+            class: [ "inventory-category", ("is-active" if selected) ],
+            aria: { pressed: selected } %>
+    <% end %>
+  </nav>
+
+  <% if user_signed_in? && !@demo_mode && @connected_environment %>
+    <%= link_to "+ New group", new_resource_group_path(environment_id: @connected_environment.id), class: "cost-chart-range" %>
   <% end %>
-</nav>
+</div>
 
 <% if @available_regions.many? %>
   <nav class="inventory-regions" aria-label="Region filters">
@@ -46,15 +77,17 @@
 <% end %>
 
 <% if @selected_health == "at_risk" %>
-  <p class="active-filter-note">
-    Showing at-risk resources · <%= link_to "Show all", resources_path(@listing_filters.except(:health)) %>
-  </p>
+  <div class="active-filter-note">
+    <span>Showing at-risk resources</span>
+    <%= link_to "Show all", resources_path(@listing_filters.except(:health)), class: "cost-chart-range" %>
+  </div>
 <% end %>
 
 <%= form_with url: resources_path, method: :get, class: "inventory-search" do |form| %>
   <%= hidden_field_tag :environment_id, @listing_filters[:environment_id] if @listing_filters[:environment_id].present? %>
   <%= hidden_field_tag :region, @selected_region if @selected_region.present? %>
   <%= hidden_field_tag :health, @selected_health if @selected_health != "all" %>
+  <%= hidden_field_tag :group_id, @selected_group.id if @selected_group %>
   <%= hidden_field_tag :visibility, @visibility if @visibility != "all" %>
   <%= hidden_field_tag :pinned, "1" if @pinned_only %>
   <% if @category_filter_active %>
@@ -72,7 +105,7 @@
   </div>
   <%= form.submit "Search", class: "inventory-button" %>
   <% if @query.present? %>
-    <%= link_to "Clear search", resources_path(@listing_filters.except(:q)) %>
+    <%= link_to "Clear search", resources_path(@listing_filters.except(:q)), class: "cost-chart-range" %>
   <% end %>
 <% end %>
 
@@ -82,8 +115,12 @@
   <% else %>
     <%= render "table", resources: @resources,
         personalization_enabled: @personalization_enabled, listing_filters: @listing_filters,
-        health_by_resource_id: @health_by_resource_id %>
+        health_by_resource_id: @health_by_resource_id,
+        environment_groups: @environment_groups,
+        can_manage_groups: user_signed_in? && !@demo_mode %>
   <% end %>
   <% back_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
-  <%= link_to "Back to overview", root_path(back_query) %>
+  <div class="inventory-footer-actions">
+    <%= link_to "Back to overview", root_path(back_query), class: "cost-chart-range" %>
+  </div>
 </section>
