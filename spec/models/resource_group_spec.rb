@@ -5,8 +5,8 @@ RSpec.describe ResourceGroup, type: :model do
   let(:environment) { workspace.environments.create!(name: "Prod", provider: "aws", region: "us-east-1") }
 
   it "validates names, group types, and prevents cross-environment memberships" do
-    group = environment.resource_groups.create!(name: "Web Tier", group_type: "workload")
-    duplicate = environment.resource_groups.build(name: "Web Tier", group_type: "lesson")
+    group = environment.resource_groups.create!(name: "Web Tier", group_type: "application")
+    duplicate = environment.resource_groups.build(name: "Web Tier", group_type: "blueprint")
     expect(duplicate).not_to be_valid
 
     bad_type = environment.resource_groups.build(name: "Bad", group_type: "invalid")
@@ -34,7 +34,7 @@ RSpec.describe ResourceGroup, type: :model do
 
   it "cascades membership deletes when ResourceSync reconciles missing resources via delete_all" do
     ec2 = environment.resources.create!(provider: "aws", service: "ec2", resource_id: "i-stale-stack", name: "Stale Box", region: "us-east-1", metadata: {})
-    group = environment.resource_groups.create!(name: "Web", group_type: "workload")
+    group = environment.resource_groups.create!(name: "Web", group_type: "pipeline")
     membership = group.resource_group_memberships.create!(resource: ec2, role_label: "Web Tier", position: 0)
 
     expect {

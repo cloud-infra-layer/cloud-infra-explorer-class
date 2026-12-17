@@ -1,9 +1,10 @@
 class ResourceGroup < ApplicationRecord
-  GROUP_TYPES = %w[workload lesson].freeze
+  GROUP_TYPES = %w[application pipeline blueprint].freeze
 
   GROUP_TYPE_LABELS = {
-    "workload" => "Workload",
-    "lesson" => "Lesson"
+    "application" => "Application",
+    "pipeline" => "Service Pipeline",
+    "blueprint" => "Reference Architecture"
   }.freeze
 
   belongs_to :environment

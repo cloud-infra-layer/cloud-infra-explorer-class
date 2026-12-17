@@ -20,4 +20,4 @@ Feature: System health monitoring and risk signals
     And a live environment has healthy compute and database resources
     When I visit the dashboard
     Then the system health posture should be "Healthy"
-    And I should see "No active risk signals across stored inventory or monthly spend."
+    And I should see "No active risk signals"

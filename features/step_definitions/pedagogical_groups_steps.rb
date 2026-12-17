@@ -28,24 +28,24 @@ Then("I should see role-ordered members {string}, {string}, and {string}") do |r
 end
 
 Then("I should not see stack editing controls") do
-  expect(page).not_to have_link("Edit stack")
-  expect(page).not_to have_button("Delete stack")
+  expect(page).not_to have_link("Edit group")
+  expect(page).not_to have_button("Delete group")
   expect(page).not_to have_button("Add resource")
 end
 
 When("I create a stack named {string} of type {string} with summary {string}") do |name, type_label, summary|
-  click_link "+ New stack"
-  fill_in "Stack name", with: name
-  select type_label, from: "Grouping type"
-  fill_in "Architecture summary", with: summary
-  click_button "Create stack"
+  click_link "+ New group"
+  fill_in "Group name", with: name
+  select type_label, from: "Group type"
+  fill_in "Summary", with: summary
+  click_button "Create group"
 end
 
 When("I assign {string} to the stack with role {string}") do |resource_name, role_label|
-  within("section[aria-label='Assign resource to stack']") do
+  within("section[aria-label='Add resource to group']") do
     option = find("select option", text: /\A#{Regexp.escape(resource_name)}/).text
     select option, from: "Resource"
-    fill_in "Role in stack", with: role_label
+    fill_in "Role", with: role_label
     click_button "Add resource"
   end
 end
@@ -63,5 +63,5 @@ When("I remove {string} from the stack") do |resource_name|
 end
 
 When("I delete the stack") do
-  click_button "Delete stack"
+  click_button "Delete group"
 end

@@ -46,11 +46,32 @@ module ResourcesHelper
     "Amazon Bedrock" => "#7c3aed"
   }.freeze
 
+  COST_SERIES_FALLBACK_COLORS = %w[
+    #2563eb
+    #059669
+    #d97706
+    #dc2626
+    #0891b2
+    #4f46e5
+    #be185d
+    #65a30d
+    #9333ea
+    #475569
+  ].freeze
+
   COST_SERIES_SHORT_LABELS = {
     "Amazon Elastic Compute Cloud - Compute" => "EC2",
     "Amazon Relational Database Service" => "RDS",
     "Amazon Simple Storage Service" => "S3",
-    "Amazon Bedrock" => "Bedrock"
+    "Amazon Bedrock" => "Bedrock",
+    "Amazon Simple Notification Service" => "SNS",
+    "Amazon Simple Queue Service" => "SQS",
+    "AmazonCloudWatch" => "CloudWatch",
+    "AWS Cost Explorer" => "Cost Explorer",
+    "AWS Data Transfer" => "Data Transfer",
+    "AWS Glue" => "Glue",
+    "AWS Key Management Service" => "KMS",
+    "AWS Secrets Manager" => "Secrets Manager"
   }.freeze
 
   COST_RANGE_OPTIONS = [
@@ -106,8 +127,11 @@ module ResourcesHelper
     end
   end
 
-  def cost_series_color(service_code)
-    COST_SERIES_COLORS.fetch(service_code) { "#526176" }
+  def cost_series_color(service_code, index: nil)
+    COST_SERIES_COLORS.fetch(service_code) do
+      offset = index || service_code.to_s.bytes.sum
+      COST_SERIES_FALLBACK_COLORS[offset % COST_SERIES_FALLBACK_COLORS.size]
+    end
   end
 
   def cost_series_short_label(service_code)
@@ -116,7 +140,11 @@ module ResourcesHelper
 
   def self.cost_series_legend_label_for(service_code, provider: "aws")
     provider_text = PROVIDER_LABELS.fetch(provider.to_s) { provider.to_s.upcase }
-    short = COST_SERIES_SHORT_LABELS.fetch(service_code) { service_code.to_s }
+    short = COST_SERIES_SHORT_LABELS.fetch(service_code) { service_code.to_s.strip }
+    return short if short.start_with?("#{provider_text} ")
+    return "#{provider_text} #{short.delete_prefix('Amazon ')}" if short.start_with?("Amazon ")
+    return "#{provider_text} #{short.delete_prefix('Amazon')}" if short.start_with?("Amazon")
+
     "#{provider_text} #{short}"
   end
 

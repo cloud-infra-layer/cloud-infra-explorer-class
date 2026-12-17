@@ -14,23 +14,23 @@
   <% end %>
 
   <div class="form-field">
-    <%= form.label :name, "Stack name" %>
+    <%= form.label :name, "Group name" %>
     <%= form.text_field :name, required: true, placeholder: "e.g., 3-Tier Web Application" %>
   </div>
 
   <div class="form-field">
-    <%= form.label :group_type, "Grouping type" %>
+    <%= form.label :group_type, "Group type" %>
     <%= form.select :group_type, ResourceGroup::GROUP_TYPES.map { |t| [ ResourceGroup::GROUP_TYPE_LABELS.fetch(t), t ] } %>
   </div>
 
   <div class="form-field">
-    <%= form.label :summary, "Architecture summary" %>
-    <%= form.text_area :summary, rows: 3, placeholder: "Briefly describe how these resources work together." %>
+    <%= form.label :summary, "Summary" %>
+    <%= form.text_area :summary, rows: 3, placeholder: "How these resources work together." %>
   </div>
 
   <div class="form-field">
-    <%= form.label :learning_objective, "Learning objective or operational focus" %>
-    <%= form.text_area :learning_objective, rows: 3, placeholder: "What should someone notice or verify in this group?" %>
+    <%= form.label :learning_objective, "Architecture notes" %>
+    <%= form.text_area :learning_objective, rows: 3, placeholder: "Operational dependencies, failover behavior, or cost drivers." %>
   </div>
 
   <div class="form-actions">

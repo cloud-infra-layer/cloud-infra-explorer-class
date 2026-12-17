@@ -30,7 +30,7 @@
           <td><%= category_label(resource.service) %></td>
           <td><%= provider_label(resource.provider) %></td>
           <td><%= service_label(resource.service) %></td>
-          <td><%= resource.region.presence || "Unknown" %></td>
+          <td class="resource-region-cell"><%= resource.region.presence || "Unknown" %></td>
           <td class="resource-health-cell">
             <span class="health-pill health-pill--<%= health[:severity] %>" title="<%= health[:reason] %>"><%= health[:label] %></span>
             <% if health[:severity] != "healthy" && health[:title].present? %>

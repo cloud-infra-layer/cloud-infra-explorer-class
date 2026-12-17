@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -66,14 +66,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_200000) do
   create_table "resource_groups", force: :cascade do |t|
     t.bigint "environment_id", null: false
     t.string "name", null: false
-    t.string "group_type", default: "workload", null: false
+    t.string "group_type", default: "application", null: false
     t.text "summary"
     t.text "learning_objective"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["environment_id", "name"], name: "index_resource_groups_on_environment_id_and_name", unique: true
     t.index ["environment_id"], name: "index_resource_groups_on_environment_id"
-    t.check_constraint "group_type::text = ANY (ARRAY['workload'::character varying, 'lesson'::character varying]::text[])", name: "resource_groups_valid_type"
+    t.check_constraint "group_type::text = ANY (ARRAY['application'::character varying, 'pipeline'::character varying, 'blueprint'::character varying]::text[])", name: "resource_groups_valid_type"
   end
 
   create_table "resources", force: :cascade do |t|

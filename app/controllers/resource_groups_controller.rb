@@ -28,16 +28,16 @@ class ResourceGroupsController < ApplicationController
     @environment = resolve_target_live_environment
     return redirect_to(environments_path, alert: "Connect an AWS account before creating custom stacks.") unless @environment
 
-    @resource_group = @environment.resource_groups.build(group_type: "workload")
+    @resource_group = @environment.resource_groups.build(group_type: "application")
   end
 
   def create
     @environment = resolve_target_live_environment(params.dig(:resource_group, :environment_id))
-    return redirect_to(environments_path, alert: "Connect an AWS account before creating custom stacks.") unless @environment
+    return redirect_to(environments_path, alert: "Connect an AWS account before creating custom groups.") unless @environment
 
     @resource_group = @environment.resource_groups.build(resource_group_params)
     if @resource_group.save
-      redirect_to resource_group_path(@resource_group), notice: "Created stack #{@resource_group.name}."
+      redirect_to resource_group_path(@resource_group), notice: "Created group #{@resource_group.name}."
     else
       render :new, status: :unprocessable_entity
     end
@@ -50,7 +50,7 @@ class ResourceGroupsController < ApplicationController
   def update
     @environment = @resource_group.environment
     if @resource_group.update(resource_group_params)
-      redirect_to resource_group_path(@resource_group), notice: "Updated stack #{@resource_group.name}."
+      redirect_to resource_group_path(@resource_group), notice: "Updated group #{@resource_group.name}."
     else
       render :edit, status: :unprocessable_entity
     end
@@ -60,7 +60,7 @@ class ResourceGroupsController < ApplicationController
     env_id = @resource_group.environment_id
     name = @resource_group.name
     @resource_group.destroy!
-    redirect_to dashboard_path(environment_id: env_id), notice: "Deleted stack #{name}."
+    redirect_to dashboard_path(environment_id: env_id), notice: "Deleted group #{name}."
   end
 
   def add_member

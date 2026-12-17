@@ -37,8 +37,31 @@ RSpec.describe "System health signals and inventory filtering", type: :request d
     get resources_path(health: "at_risk", q: "Unsafe")
     expect(response).to have_http_status(:ok)
     doc = Nokogiri::HTML(response.body)
+    expect(doc.css("nav.inventory-health-filters")).to be_empty
+    expect(doc.at_css(".active-filter-note").text).to include("Showing at-risk resources")
     expect(doc.css("tbody th[scope='row']").map(&:text)).to eq([ "Unsafe Console Box" ])
     expect(doc.css("a.console-link")).to be_empty
     expect(doc.at_css("form.inventory-search input[name='health']")["value"]).to eq("at_risk")
+  end
+
+  it "formats $0 Cost Explorer Y-axis ticks without duplicates and never doubles AWS prefixes" do
+    auth = sign_in_via_oauth
+    env = auth.fetch(:workspace).environments.create!(name: "Free Tier Env", provider: "aws", region: "us-east-1")
+    env.cost_snapshots.create!(
+      period_start: Date.new(2026, 12, 1),
+      period_end: Date.new(2026, 12, 31),
+      granularity: "MONTHLY",
+      service_code: "AWS Cost Explorer",
+      amount: "0.00",
+      currency: "USD"
+    )
+
+    get root_path
+    expect(response).to have_http_status(:ok)
+    doc = Nokogiri::HTML(response.body)
+    expect(doc.text).to include("AWS Cost Explorer")
+    expect(doc.text).not_to include("AWS AWS Cost Explorer")
+    y_labels = doc.css(".cost-chart-svg text.cost-chart-label[text-anchor='end']").map { |el| el.text.strip }
+    expect(y_labels).to eq(%w[$1 $2 $3 $4])
   end
 end

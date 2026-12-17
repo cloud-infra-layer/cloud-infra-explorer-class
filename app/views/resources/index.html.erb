@@ -10,7 +10,7 @@
   <p class="empty-state">Pinning, hiding, and restoring are currently unavailable.</p>
 <% end %>
 
-<nav class="inventory-categories" aria-label="Category filters">
+<nav class="inventory-categories" aria-label="Category filters" data-filtered="<%= @category_filter_active %>">
   <% Resource::CATEGORIES.each do |key, config| %>
     <% selected = !@category_filter_active || @selected_categories.include?(key) %>
     <% next_categories = if !@category_filter_active
@@ -45,12 +45,11 @@
   </nav>
 <% end %>
 
-<nav class="inventory-health-filters" aria-label="Health filters">
-  <%= link_to "All health", resources_path(@listing_filters.except(:health)),
-        class: [ "cost-chart-range", ("is-active" if @selected_health == "all") ] %>
-  <%= link_to "At risk", resources_path(@listing_filters.merge(health: "at_risk")),
-        class: [ "cost-chart-range", ("is-active" if @selected_health == "at_risk") ] %>
-</nav>
+<% if @selected_health == "at_risk" %>
+  <p class="active-filter-note">
+    Showing at-risk resources · <%= link_to "Show all", resources_path(@listing_filters.except(:health)) %>
+  </p>
+<% end %>
 
 <%= form_with url: resources_path, method: :get, class: "inventory-search" do |form| %>
   <%= hidden_field_tag :environment_id, @listing_filters[:environment_id] if @listing_filters[:environment_id].present? %>

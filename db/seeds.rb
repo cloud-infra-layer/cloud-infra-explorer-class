@@ -205,9 +205,9 @@ Environment.transaction do
   demo_groups = [
     {
       name: "3-Tier Web Application",
-      group_type: "workload",
+      group_type: "application",
       summary: "Stateless web compute backed by a managed relational database and static asset bucket.",
-      learning_objective: "Trace how web compute depends on RDS and S3, and notice demo-app-db uses Single-AZ (an Availability Zone single point of failure).",
+      learning_objective: "Web tier depends on RDS and S3; demo-app-db runs Single-AZ (Availability Zone single point of failure).",
       members: [
         { service: "ec2", resource_id: "i-0123456789abcdef0", role_label: "Web Tier",
           notes: "Serves incoming HTTP traffic and references static S3 assets." },
@@ -219,9 +219,9 @@ Environment.transaction do
     },
     {
       name: "Async Worker & Log Pipeline",
-      group_type: "workload",
+      group_type: "pipeline",
       summary: "Background worker writing operational logs and periodic backups to durable object storage.",
-      learning_objective: "Separate asynchronous compute from user-facing web capacity and inspect how log and backup buckets grow over time.",
+      learning_objective: "Separates asynchronous job capacity from web traffic and tracks log and backup storage growth.",
       members: [
         { service: "ec2", resource_id: "i-0123456789abcdef1", role_label: "Worker Tier",
           notes: "Runs background jobs independently of the web tier." },
@@ -233,9 +233,9 @@ Environment.transaction do
     },
     {
       name: "GenAI Inference Lab",
-      group_type: "lesson",
+      group_type: "blueprint",
       summary: "Foundation models paired with an analytics database for LLM-backed features.",
-      learning_objective: "Compare per-model capacity estimates with the account-wide AWS Bedrock spend acceleration warning on the Overview panel.",
+      learning_objective: "Pairs fixed per-model estimates with the account-wide AWS Bedrock spend acceleration warning on Overview.",
       members: [
         { service: "bedrock", resource_id: "amazon.nova-lite-v1:0", role_label: "Fast Model",
           notes: "Multimodal lightweight foundation model." },

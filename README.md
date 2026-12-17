@@ -12,8 +12,8 @@ The project is being developed by a four-person team for Columbia University's C
 > **Evaluating the Deployed App (Guest Demo Mode & Live AWS):**
 > Evaluating the product does **NOT** require signing in or an AWS account.
 > Open the live URL directly as a guest to enter the seeded, read-only
-> `Sample Environment` in Demo Mode: inspect **System Health & Risk Signals**,
-> explore **Stacks & Learning Groups**, review **Cost Explorer** spend trends,
+> `Sample Environment` in Demo Mode: inspect **System Health**,
+> explore **Resource Groups**, review **Cost Explorer** spend trends,
 > and search, filter, or session-curate inventory. Sign in with **Google** or
 > **GitHub** OAuth when you are ready to build custom stacks or open **Cloud
 > Accounts** (`Connect Account`) to link an AWS account via a read-only
@@ -24,7 +24,7 @@ The project is being developed by a four-person team for Columbia University's C
 ### What to try on Heroku
 
 1. Open the deployment link above—no login required—to land directly on **Overview** in **Demo Mode** (`Sample Environment`).
-2. Review **System Health & Risk Signals** (click **View at-risk resources** to jump to filtered Inventory), open any **Stacks & Learning Groups** card (e.g., `3-Tier Web Application`, `GenAI Inference Lab`) to see role-ordered members and learning objectives, try the **Cost Explorer** time ranges, and test search, `At risk` health filtering, and session-scoped pin/hide in **Inventory**.
+2. Review **System Health** (click **View at-risk resources** to jump to filtered Inventory), open any **Resource Groups** card (e.g., `3-Tier Web Application`, `GenAI Inference Lab`) to see role-ordered members and architecture notes, try the **Cost Explorer** time ranges, and test search and session-scoped pin/hide in **Inventory**.
 3. Sign in with **Google** or **GitHub** to unlock workspace-scoped custom stacks and **Cloud Accounts**, then create a read-only IAM role in your AWS account using the displayed **Account ID**, **External ID**, and read-only policy (and activate **IAM user and role access to Billing information** + open **Cost Explorer** once), and submit the Role ARN to run an async multi-region and Cost Explorer scan.
 
 ## Project Overview
@@ -40,7 +40,7 @@ shared team view, not individual user accounts, and do not change resources in A
 |---|---|
 | Guest Demo Mode & OAuth workspaces | Unauthenticated visitors land on `Sample Environment`; Google and GitHub OAuth (`User`, `UserIdentity`, `Workspace`) scope live accounts and shared curation |
 | System Health & Risk Signals | PostgreSQL-only `HealthEvaluator` flags cost MoM acceleration, high/idle/stopped EC2, Single-AZ/degraded RDS, and live partial/failed scans with `health=at_risk` inventory filtering |
-| Pedagogical & Architectural Stacks | Role-ordered `ResourceGroup` stacks with learning objectives, member-only health rollups, member cost estimates, and workspace-scoped live CRUD |
+| Resource Groups | Role-ordered `ResourceGroup` groups (`Application`, `Service Pipeline`, `Reference Architecture`) with architecture notes, member-only health rollups, member cost estimates, and workspace-scoped live CRUD |
 | Connect live AWS accounts | Cross-account `sts:AssumeRole` + `ExternalId` verification, automatic enabled-region discovery, and `"Sample Environment"` Demo Mode fallback |
 | Browse multi-service inventory by category | Account-wide Overview cards and `/resources` Inventory for Compute, Storage, Database, and AI / ML (EC2, S3, RDS, Bedrock) with inline summaries and HTTPS console links |
 | Cost Explorer on Overview | Account-scoped monthly spend insights (MoM/YoY) and multi-service chart with time ranges, synced via `CostSync`, plus `cost_access_denied` Billing IAM guidance |
@@ -291,7 +291,7 @@ bin/rails test
 ```bash
 bundle exec cucumber
 ```
-*(29 acceptance scenarios covering guest Demo Mode, OAuth login, AWS account onboarding & Billing IAM Access diagnostics, system health & risk signals, pedagogical stacks, account-wide Cost Explorer, inventory search/category/region/health filters, pin/hide/restore, and successful/failed async manual scans with mocked AWS.)*
+*(29 acceptance scenarios covering guest Demo Mode, OAuth login, AWS account onboarding & Billing IAM Access diagnostics, system health signals, resource groups, account-wide Cost Explorer, inventory search/category/region/health filters, pin/hide/restore, and successful/failed async manual scans with mocked AWS.)*
 
 **4. Rails system-test runner**:
 

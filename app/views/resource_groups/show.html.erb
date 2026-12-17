@@ -14,8 +14,8 @@
 
 <% if @environment.demo? %>
   <%= render "shared/demo_banner",
-        signed_in_message: "Viewing a sample pedagogical stack. Connect your cloud account to create custom stacks.",
-        guest_message: "Viewing a sample pedagogical stack. Sign in with Google or GitHub to connect your cloud account and build custom stacks." %>
+        signed_in_message: "Sample resource group. Connect your cloud account to create custom groups.",
+        guest_message: "Sample resource group. Sign in to connect your cloud account." %>
 <% end %>
 
 <section class="content-panel stack-detail-header">
@@ -34,10 +34,10 @@
     <div class="stack-detail-actions">
       <%= link_to "Back to overview", root_path(@back_query), class: "cost-chart-range" %>
       <% if @can_edit %>
-        <%= link_to "Edit stack", edit_resource_group_path(@resource_group), class: "cost-chart-range" %>
-        <%= button_to "Delete stack", resource_group_path(@resource_group), method: :delete,
+        <%= link_to "Edit group", edit_resource_group_path(@resource_group), class: "cost-chart-range" %>
+        <%= button_to "Delete group", resource_group_path(@resource_group), method: :delete,
               class: "cost-chart-range cost-chart-range--danger",
-              form: { data: { turbo: false, turbo_confirm: "Delete stack #{@resource_group.name}?" } } %>
+              form: { data: { turbo: false, turbo_confirm: "Delete resource group #{@resource_group.name}?" } } %>
       <% end %>
     </div>
   </div>
@@ -49,18 +49,18 @@
   </div>
 
   <% if @resource_group.learning_objective.present? %>
-    <div class="learning-objective-box">
-      <strong>Learning Objective</strong>
+    <div class="architecture-notes-box">
+      <strong>Architecture Notes</strong>
       <p><%= @resource_group.learning_objective %></p>
     </div>
   <% end %>
 </section>
 
-<section class="content-panel" aria-label="Stack members">
-  <h2>Role-Ordered Architecture Members</h2>
+<section class="content-panel" aria-label="Group members">
+  <h2>Group Members</h2>
 
   <% if @memberships.empty? %>
-    <p class="empty-state">No resources are assigned to this stack yet.</p>
+    <p class="empty-state">No resources are assigned to this group yet.</p>
   <% else %>
     <ol class="stack-member-list">
       <% @memberships.each do |membership| %>
@@ -108,10 +108,10 @@
 </section>
 
 <% if @can_edit %>
-  <section class="content-panel" aria-label="Assign resource to stack">
-    <h2>Assign Resource to Stack</h2>
+  <section class="content-panel" aria-label="Add resource to group">
+    <h2>Add Resource</h2>
     <% if @available_resources.empty? %>
-      <p class="empty-state">All stored resources in <%= @environment.name %> are already assigned to this stack.</p>
+      <p class="empty-state">All stored resources in <%= @environment.name %> are already assigned to this group.</p>
     <% else %>
       <%= form_with url: add_member_resource_group_path(@resource_group), method: :post, scope: :membership, class: "account-form", data: { turbo: false } do |form| %>
         <div class="form-field">
@@ -120,12 +120,12 @@
                 @available_resources.map { |r| [ "#{r.name} (#{service_label(r.service)} · #{r.region.presence || 'global'})", r.id ] } %>
         </div>
         <div class="form-field">
-          <%= form.label :role_label, "Role in stack" %>
+          <%= form.label :role_label, "Role" %>
           <%= form.text_field :role_label, required: true, placeholder: "e.g., Web Tier, Primary DB, Asset Store" %>
         </div>
         <div class="form-field">
           <%= form.label :notes, "Notes (optional)" %>
-          <%= form.text_area :notes, rows: 2, placeholder: "Role or risk note for this resource." %>
+          <%= form.text_area :notes, rows: 2, placeholder: "Operational note for this resource." %>
         </div>
         <div class="form-actions">
           <%= form.submit "Add resource", class: "inventory-button" %>

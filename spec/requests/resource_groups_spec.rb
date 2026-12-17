@@ -29,7 +29,7 @@ RSpec.describe "Pedagogical resource stacks", type: :request do
     detail_doc = Nokogiri::HTML(response.body)
     roles = detail_doc.css(".role-label-badge").map(&:text)
     expect(roles).to eq([ "Web Tier", "Primary DB", "Asset Store" ])
-    expect(detail_doc.text).to include("no estimate", "Learning Objective")
+    expect(detail_doc.text).to include("no estimate", "Architecture Notes")
     expect(detail_doc.css("form")).to be_empty
   end
 
@@ -37,7 +37,7 @@ RSpec.describe "Pedagogical resource stacks", type: :request do
     other_workspace = Workspace.create!(name: "Private Org")
     other_env = other_workspace.environments.create!(name: "Private Cloud", provider: "aws", region: "us-east-1")
     other_res = other_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-priv", name: "Private EC2", region: "us-east-1", metadata: {})
-    other_group = other_env.resource_groups.create!(name: "Private Stack", group_type: "workload")
+    other_group = other_env.resource_groups.create!(name: "Private Stack", group_type: "application")
 
     # Guest cannot view live groups or create/modify groups.
     get resource_group_path(other_group)
@@ -52,7 +52,7 @@ RSpec.describe "Pedagogical resource stacks", type: :request do
     # Signed-in user in another workspace cannot view, edit, delete, or assign across workspaces.
     auth = sign_in_via_oauth
     my_env = auth.fetch(:workspace).environments.create!(name: "My Cloud", provider: "aws", region: "us-east-1")
-    my_group = my_env.resource_groups.create!(name: "My Stack", group_type: "workload")
+    my_group = my_env.resource_groups.create!(name: "My Stack", group_type: "application")
 
     get resource_group_path(other_group)
     expect(response).to have_http_status(:not_found)
@@ -86,7 +86,7 @@ RSpec.describe "Pedagogical resource stacks", type: :request do
       resource_group: {
         environment_id: env.id,
         name: xss,
-        group_type: "lesson",
+        group_type: "blueprint",
         summary: xss,
         learning_objective: xss
       }
@@ -110,10 +110,10 @@ RSpec.describe "Pedagogical resource stacks", type: :request do
     expect(doc.text).to include("$27.00/mo est.")
 
     patch resource_group_path(created), params: {
-      resource_group: { name: "Checkout Lesson", group_type: "lesson", summary: "Updated summary", learning_objective: "Check Single-AZ" }
+      resource_group: { name: "Checkout Blueprint", group_type: "blueprint", summary: "Updated summary", learning_objective: "Check Single-AZ" }
     }
     expect(response).to redirect_to(resource_group_path(created))
-    expect(created.reload.name).to eq("Checkout Lesson")
+    expect(created.reload.name).to eq("Checkout Blueprint")
 
     membership = created.resource_group_memberships.find_by!(resource: ec2)
     delete remove_member_resource_group_path(created, membership_id: membership.id)
@@ -137,10 +137,10 @@ RSpec.describe "Pedagogical resource stacks", type: :request do
     env = auth.fetch(:workspace).environments.create!(name: "Validation Env", provider: "aws", region: "us-east-1")
     ec2 = env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-val", name: "Val Box", region: "us-east-1", metadata: {})
 
-    post resource_groups_path, params: { resource_group: { environment_id: env.id, name: "", group_type: "workload" } }
+    post resource_groups_path, params: { resource_group: { environment_id: env.id, name: "", group_type: "application" } }
     expect(response).to have_http_status(:unprocessable_entity)
 
-    post resource_groups_path, params: { resource_group: { environment_id: env.id, name: "Temp Stack", group_type: "workload" } }
+    post resource_groups_path, params: { resource_group: { environment_id: env.id, name: "Temp Stack", group_type: "application" } }
     group = env.resource_groups.sole
 
     patch resource_group_path(group), params: { resource_group: { name: "" } }
