@@ -1,0 +1,12 @@
+<% content_for :title, "Edit #{@resource_group.name} | Cloud Infrastructure Explorer" %>
+
+<section class="content-panel">
+  <h1>Edit Stack</h1>
+  <p class="page-description">Account: <strong><%= @environment.name %></strong></p>
+
+  <%= render "form",
+        resource_group: @resource_group,
+        environment: @environment,
+        submit_label: "Save stack",
+        cancel_path: resource_group_path(@resource_group) %>
+</section>

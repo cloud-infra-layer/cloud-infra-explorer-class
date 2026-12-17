@@ -161,4 +161,15 @@ module ResourcesHelper
     end
     parts.compact_blank.join(" · ")
   end
+
+  def format_stack_cost_summary(cost_summary)
+    return "No member cost estimates" if cost_summary[:estimated_count].zero?
+
+    base = "$#{format('%.2f', cost_summary[:total_usd])}/mo est."
+    if cost_summary[:unestimated_count].positive?
+      "#{base} · #{cost_summary[:unestimated_count]} unestimated"
+    else
+      base
+    end
+  end
 end

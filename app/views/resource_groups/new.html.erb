@@ -1,0 +1,12 @@
+<% content_for :title, "New Stack | Cloud Infrastructure Explorer" %>
+
+<section class="content-panel">
+  <h1>Create Stack or Learning Group</h1>
+  <p class="page-description">Account: <strong><%= @environment.name %></strong></p>
+
+  <%= render "form",
+        resource_group: @resource_group,
+        environment: @environment,
+        submit_label: "Create stack",
+        cancel_path: dashboard_path(environment_id: @environment.id) %>
+</section>

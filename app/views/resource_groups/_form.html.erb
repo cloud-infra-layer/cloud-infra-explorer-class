@@ -1,0 +1,40 @@
+<%= form_with model: resource_group, class: "account-form", data: { turbo: false } do |form| %>
+  <% if resource_group.errors.any? %>
+    <div class="auth-alert" role="alert">
+      <ul>
+        <% resource_group.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <% if resource_group.new_record? %>
+    <%= form.hidden_field :environment_id, value: environment.id %>
+  <% end %>
+
+  <div class="form-field">
+    <%= form.label :name, "Stack name" %>
+    <%= form.text_field :name, required: true, placeholder: "e.g., 3-Tier Web Application" %>
+  </div>
+
+  <div class="form-field">
+    <%= form.label :group_type, "Grouping type" %>
+    <%= form.select :group_type, ResourceGroup::GROUP_TYPES.map { |t| [ ResourceGroup::GROUP_TYPE_LABELS.fetch(t), t ] } %>
+  </div>
+
+  <div class="form-field">
+    <%= form.label :summary, "Architecture summary" %>
+    <%= form.text_area :summary, rows: 3, placeholder: "Briefly describe how these resources work together." %>
+  </div>
+
+  <div class="form-field">
+    <%= form.label :learning_objective, "Learning objective or operational focus" %>
+    <%= form.text_area :learning_objective, rows: 3, placeholder: "What should someone notice or verify in this group?" %>
+  </div>
+
+  <div class="form-actions">
+    <%= form.submit submit_label, class: "inventory-button" %>
+    <%= link_to "Cancel", cancel_path, class: "cost-chart-range" %>
+  </div>
+<% end %>

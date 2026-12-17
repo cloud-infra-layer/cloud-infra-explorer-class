@@ -1,0 +1,136 @@
+<% content_for :title, "#{@resource_group.name} | Cloud Infrastructure Explorer" %>
+
+<% if flash[:notice].present? %>
+  <div class="toast-popup toast-popup--notice" role="status" data-controller="toast" data-toast-auto-dismiss-value="true">
+    <div class="toast-popup-body"><%= flash[:notice] %></div>
+    <button type="button" class="toast-close" aria-label="Dismiss notification" data-action="toast#close">&times;</button>
+  </div>
+<% elsif flash[:alert].present? %>
+  <div class="toast-popup toast-popup--alert" role="alert" data-controller="toast">
+    <div class="toast-popup-body"><%= flash[:alert] %></div>
+    <button type="button" class="toast-close" aria-label="Dismiss alert" data-action="toast#close">&times;</button>
+  </div>
+<% end %>
+
+<% if @environment.demo? %>
+  <%= render "shared/demo_banner",
+        signed_in_message: "Viewing a sample pedagogical stack. Connect your cloud account to create custom stacks.",
+        guest_message: "Viewing a sample pedagogical stack. Sign in with Google or GitHub to connect your cloud account and build custom stacks." %>
+<% end %>
+
+<section class="content-panel stack-detail-header">
+  <div class="stack-detail-top">
+    <div>
+      <div class="stack-card-top">
+        <span class="stack-type-badge stack-type-badge--<%= @resource_group.group_type %>"><%= @resource_group.type_label %></span>
+        <span class="health-pill health-pill--<%= @health_report[:posture] %>"><%= @health_report[:posture_label] %></span>
+      </div>
+      <h1><%= @resource_group.name %></h1>
+      <% if @resource_group.summary.present? %>
+        <p class="page-description"><%= @resource_group.summary %></p>
+      <% end %>
+    </div>
+
+    <div class="stack-detail-actions">
+      <%= link_to "Back to overview", root_path(@back_query), class: "cost-chart-range" %>
+      <% if @can_edit %>
+        <%= link_to "Edit stack", edit_resource_group_path(@resource_group), class: "cost-chart-range" %>
+        <%= button_to "Delete stack", resource_group_path(@resource_group), method: :delete,
+              class: "cost-chart-range cost-chart-range--danger",
+              form: { data: { turbo: false, turbo_confirm: "Delete stack #{@resource_group.name}?" } } %>
+      <% end %>
+    </div>
+  </div>
+
+  <div class="stack-metrics-bar">
+    <span><strong>Members:</strong> <%= @memberships.size %></span>
+    <span><strong>Member estimates:</strong> <%= format_stack_cost_summary(@cost_summary) %></span>
+    <span><strong>Member health:</strong> <%= pluralize(@health_report[:critical_count], "critical") %> · <%= pluralize(@health_report[:warning_count], "warning") %></span>
+  </div>
+
+  <% if @resource_group.learning_objective.present? %>
+    <div class="learning-objective-box">
+      <strong>Learning Objective</strong>
+      <p><%= @resource_group.learning_objective %></p>
+    </div>
+  <% end %>
+</section>
+
+<section class="content-panel" aria-label="Stack members">
+  <h2>Role-Ordered Architecture Members</h2>
+
+  <% if @memberships.empty? %>
+    <p class="empty-state">No resources are assigned to this stack yet.</p>
+  <% else %>
+    <ol class="stack-member-list">
+      <% @memberships.each do |membership| %>
+        <% resource = membership.resource %>
+        <% health = @health_report[:resource_statuses][resource.id] || { severity: "healthy", label: "Healthy", reason: nil } %>
+        <% estimate = resource.metadata.to_h["estimated_monthly_cost_usd"] %>
+        <li class="stack-member-card">
+          <div class="stack-member-main">
+            <div class="stack-member-badges">
+              <span class="role-label-badge"><%= membership.role_label %></span>
+              <span class="health-pill health-pill--<%= health[:severity] %>"><%= health[:label] %></span>
+              <span class="stack-member-service"><%= service_label(resource.service) %> · <%= resource.region.presence || "Unknown" %></span>
+            </div>
+            <h3><%= resource.name %></h3>
+            <% summary_text = resource_inline_summary(resource) %>
+            <% if summary_text.present? %>
+              <p class="resource-inline-summary"><%= summary_text %></p>
+            <% end %>
+            <p class="stack-member-estimate">
+              <%= estimate.present? ? "Estimated monthly cost: $#{estimate}" : "Estimated monthly cost: no estimate" %>
+            </p>
+            <% if health[:reason].present? %>
+              <p class="health-note"><%= health[:reason] %></p>
+            <% end %>
+            <% if membership.notes.present? %>
+              <p class="stack-member-notes"><%= membership.notes %></p>
+            <% end %>
+          </div>
+
+          <div class="stack-member-actions">
+            <% if (console_href = safe_console_url(resource)) %>
+              <%= link_to "AWS Console", console_href, target: "_blank", rel: "noopener noreferrer", class: "cost-chart-range" %>
+            <% end %>
+            <% if @can_edit %>
+              <%= button_to "Remove", remove_member_resource_group_path(@resource_group, membership_id: membership.id),
+                    method: :delete,
+                    class: "cost-chart-range cost-chart-range--danger",
+                    form: { data: { turbo: false } } %>
+            <% end %>
+          </div>
+        </li>
+      <% end %>
+    </ol>
+  <% end %>
+</section>
+
+<% if @can_edit %>
+  <section class="content-panel" aria-label="Assign resource to stack">
+    <h2>Assign Resource to Stack</h2>
+    <% if @available_resources.empty? %>
+      <p class="empty-state">All stored resources in <%= @environment.name %> are already assigned to this stack.</p>
+    <% else %>
+      <%= form_with url: add_member_resource_group_path(@resource_group), method: :post, scope: :membership, class: "account-form", data: { turbo: false } do |form| %>
+        <div class="form-field">
+          <%= form.label :resource_id, "Resource" %>
+          <%= form.select :resource_id,
+                @available_resources.map { |r| [ "#{r.name} (#{service_label(r.service)} · #{r.region.presence || 'global'})", r.id ] } %>
+        </div>
+        <div class="form-field">
+          <%= form.label :role_label, "Role in stack" %>
+          <%= form.text_field :role_label, required: true, placeholder: "e.g., Web Tier, Primary DB, Asset Store" %>
+        </div>
+        <div class="form-field">
+          <%= form.label :notes, "Notes (optional)" %>
+          <%= form.text_area :notes, rows: 2, placeholder: "Role or risk note for this resource." %>
+        </div>
+        <div class="form-actions">
+          <%= form.submit "Add resource", class: "inventory-button" %>
+        </div>
+      <% end %>
+    <% end %>
+  </section>
+<% end %>

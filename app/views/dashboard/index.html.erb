@@ -221,6 +221,48 @@
   </section>
 <% end %>
 
+<% if @connected_environment && (@stack_cards.any? || (user_signed_in? && !@demo_mode)) %>
+  <section class="content-panel stacks-panel" aria-label="Stacks and learning groups">
+    <div class="health-panel-header">
+      <div>
+        <h2 class="health-panel-title">Stacks &amp; Learning Groups</h2>
+        <p class="health-panel-subtitle">Resources grouped by workload architecture and learning objective.</p>
+      </div>
+      <% if user_signed_in? && !@demo_mode %>
+        <%= link_to "+ New stack", new_resource_group_path(environment_id: @connected_environment.id), class: "inventory-button" %>
+      <% end %>
+    </div>
+
+    <% if @stack_cards.empty? %>
+      <p class="empty-state">No stacks created yet. Group related resources by workload or lesson.</p>
+    <% else %>
+      <div class="stack-grid">
+        <% @stack_cards.each do |card| %>
+          <% group = card[:group] %>
+          <% health = card[:health] %>
+          <%= link_to resource_group_path(group, env_query), class: "stack-card" do %>
+            <div class="stack-card-top">
+              <span class="stack-type-badge stack-type-badge--<%= group.group_type %>"><%= group.type_label %></span>
+              <span class="health-pill health-pill--<%= health[:posture] %>"><%= health[:posture_label] %></span>
+            </div>
+            <h3 class="stack-card-title"><%= group.name %></h3>
+            <% if group.summary.present? %>
+              <p class="stack-card-summary"><%= group.summary %></p>
+            <% end %>
+            <p class="stack-card-meta">
+              <span><%= pluralize(card[:member_count], "resource") %></span>
+              <% if card[:service_counts].any? %>
+                <span>· <%= card[:service_counts].map { |svc, count| "#{count} #{service_label(svc)}" }.join(" · ") %></span>
+              <% end %>
+            </p>
+            <p class="stack-card-cost"><%= format_stack_cost_summary(card[:cost_summary]) %></p>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+<% end %>
+
 <div class="category-grid">
   <% Resource::CATEGORIES.each do |key, config| %>
     <% insight = @category_insights.fetch(key) %>

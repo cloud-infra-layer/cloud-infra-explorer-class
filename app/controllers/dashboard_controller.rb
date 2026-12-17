@@ -45,6 +45,8 @@ class DashboardController < ApplicationController
       latest_scan: @latest_scan,
       include_account_signals: true
     ).call
+
+    @stack_cards = build_stack_cards(@connected_environment)
   end
 
   private
@@ -212,5 +214,26 @@ class DashboardController < ApplicationController
     return if previous.nil? || previous <= 0
 
     ((current - previous) / previous) * 100.0
+  end
+
+  def build_stack_cards(environment)
+    return [] unless environment
+
+    environment.resource_groups.includes(resource_group_memberships: :resource).order(:id).map do |group|
+      member_resources = group.resource_group_memberships.map(&:resource)
+      health = HealthEvaluator.new(
+        environment: environment,
+        resources: member_resources,
+        include_account_signals: false
+      ).call
+
+      {
+        group: group,
+        member_count: member_resources.size,
+        service_counts: member_resources.group_by(&:service).transform_values(&:size),
+        health: health,
+        cost_summary: ResourceGroup.member_cost_summary(member_resources)
+      }
+    end
   end
 end
