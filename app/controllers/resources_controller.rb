@@ -1,4 +1,6 @@
 class ResourcesController < ApplicationController
+  skip_before_action :require_authentication, only: %i[index pin unpin hide restore]
+
   VISIBILITIES = %w[all visible hidden].freeze
 
   before_action :require_personalization_access!, only: %i[pin unpin hide restore]
@@ -59,20 +61,39 @@ class ResourcesController < ApplicationController
     end
   end
 
+  PERSONALIZATION_NOTICES = {
+    [ :pinned, true ] => {
+      live: "Resource pinned for the team.",
+      session: "Resource pinned for this session."
+    },
+    [ :pinned, false ] => {
+      live: "Resource unpinned for the team.",
+      session: "Resource unpinned for this session."
+    },
+    [ :hidden, true ] => {
+      live: "Resource hidden from the team's visible inventory.",
+      session: "Resource hidden from your current session."
+    },
+    [ :hidden, false ] => {
+      live: "Resource restored to the team's visible inventory.",
+      session: "Resource restored to your current session."
+    }
+  }.freeze
+
   def pin
-    update_personalization(:pinned, true, "Resource pinned for the team.")
+    update_personalization(:pinned, true)
   end
 
   def unpin
-    update_personalization(:pinned, false, "Resource unpinned for the team.")
+    update_personalization(:pinned, false)
   end
 
   def hide
-    update_personalization(:hidden, true, "Resource hidden from the team's visible inventory.")
+    update_personalization(:hidden, true)
   end
 
   def restore
-    update_personalization(:hidden, false, "Resource restored to the team's visible inventory.")
+    update_personalization(:hidden, false)
   end
 
   private
@@ -87,29 +108,34 @@ class ResourcesController < ApplicationController
     head :not_found
   end
 
-  def update_personalization(attribute, value, message)
-    live_resource = Resource.joins(:environment)
-      .where(environments: { workspace_id: current_workspace.id, demo: false })
-      .find_by(id: params[:id])
+  def update_personalization(attribute, value)
+    live_resource = if user_signed_in?
+      Resource.joins(:environment)
+        .where(environments: { workspace_id: current_workspace.id, demo: false })
+        .find_by(id: params[:id])
+    end
 
-    if live_resource
+    notices = PERSONALIZATION_NOTICES.fetch([ attribute, value ])
+    notice = if live_resource
       # Only the action's one field is writable; request attributes are never assigned.
       live_resource.update!(attribute => value)
+      notices.fetch(:live)
     elsif workspace_live_environments.empty? &&
         (demo_resource = Resource.joins(:environment).where(environments: { demo: true }).find_by(id: params[:id]))
-      update_demo_session_personalization(demo_resource.id, attribute, value)
+      update_demo_session_personalization(demo_resource.id, attribute, value, notices.fetch(:session))
     else
       raise ActiveRecord::RecordNotFound
     end
 
-    redirect_to resources_path(listing_filters), status: :see_other, notice: message
+    redirect_to resources_path(listing_filters), status: :see_other, notice: notice
   end
 
-  def update_demo_session_personalization(resource_id, attribute, value)
+  def update_demo_session_personalization(resource_id, attribute, value, notice)
     key = attribute == :pinned ? :demo_pinned_ids : :demo_hidden_ids
     ids = Array(session[key]).map(&:to_i)
     value ? ids |= [ resource_id ] : ids.delete(resource_id)
     session[key] = ids
+    notice
   end
 
   def selected_categories
@@ -136,7 +162,7 @@ class ResourcesController < ApplicationController
   def listing_filters
     filters = {}
     env_id = params[:environment_id].presence
-    if env_id && current_workspace.environments.live.exists?(id: env_id)
+    if env_id && user_signed_in? && current_workspace.environments.live.exists?(id: env_id)
       filters[:environment_id] = env_id.to_i
     elsif @connected_environment && !@connected_environment.demo? && @live_environments&.many?
       filters[:environment_id] = @connected_environment.id

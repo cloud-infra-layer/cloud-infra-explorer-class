@@ -573,6 +573,7 @@ p { margin: 0 0 1rem; }
   cursor: pointer;
 }
 .sign-out-button:hover { background: #253c59; }
+.sign-in-link { text-decoration: none; }
 
 .auth-panel {
   max-width: 34rem;

@@ -40,6 +40,8 @@ class ApplicationController < ActionController::Base
   end
 
   def workspace_live_environments
+    return Environment.none unless user_signed_in?
+
     @workspace_live_environments ||= current_workspace.environments.live.order(:name, :id)
   end
 
@@ -50,8 +52,6 @@ class ApplicationController < ActionController::Base
   end
 
   def current_environment
-    return nil unless user_signed_in?
-
     @connected_environment ||= resolve_selected_environment(params[:environment_id])
   end
 

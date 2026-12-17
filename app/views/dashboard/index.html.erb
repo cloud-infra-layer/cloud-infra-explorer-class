@@ -31,12 +31,9 @@
 <% end %>
 
 <% if @demo_mode %>
-  <section class="demo-banner" aria-label="Demo mode notice">
-    <div>
-      <strong>Demo Mode:</strong> Showing sample infrastructure and spend trends. Connect your cloud account to view live resources.
-    </div>
-    <%= link_to "Connect Account", new_environment_path, class: "inventory-button" %>
-  </section>
+  <%= render "shared/demo_banner",
+        signed_in_message: "Showing sample infrastructure and spend trends. Connect your cloud account to view live resources.",
+        guest_message: "Showing sample infrastructure and spend trends. Sign in with Google or GitHub to connect your cloud account." %>
 <% end %>
 
 <% if @connected_environment %>

@@ -15,6 +15,25 @@ Given("a Sample Environment exists") do
   end
 end
 
+Given("a Sample Environment exists with a demo resource {string}") do |name|
+  env = Environment.find_or_create_by!(name: "Sample Environment", provider: "aws", region: "us-east-1") do |item|
+    item.demo = true
+    item.enabled_regions = [ "us-east-1" ]
+  end
+  env.resources.find_or_create_by!(provider: "aws", service: "ec2", resource_id: "i-demo-guest-1", region: "us-east-1") do |res|
+    res.name = name
+    res.metadata = { state: "running" }
+  end
+end
+
+Then("I should see a {string} link") do |label|
+  expect(page).to have_link(label)
+end
+
+When("I visit the cloud accounts page") do
+  visit environments_path
+end
+
 Then("I should be on the login page") do
   expect(page).to have_current_path(login_path)
   expect(page).to have_button("Continue with Google")

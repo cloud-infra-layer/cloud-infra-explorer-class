@@ -103,6 +103,7 @@ RSpec.describe "Resource personalization writes", type: :request do
 
     patch pin_resource_path(demo_web)
     expect(response).to have_http_status(:see_other)
+    expect(flash[:notice]).to eq("Resource pinned for this session.")
     expect(demo_web.reload).to have_attributes(pinned: false, hidden: false)
 
     get resources_path
@@ -111,6 +112,7 @@ RSpec.describe "Resource personalization writes", type: :request do
     expect(names).to eq([ "Alpha Web", "Aaa Other" ])
 
     patch hide_resource_path(demo_web)
+    expect(flash[:notice]).to eq("Resource hidden from your current session.")
     expect(demo_web.reload).to have_attributes(pinned: false, hidden: false)
 
     get dashboard_path
@@ -122,7 +124,9 @@ RSpec.describe "Resource personalization writes", type: :request do
     expect(Nokogiri::HTML(response.body).css("tbody tr th").map { |c| c.text.strip }).to eq([ "Alpha Web" ])
 
     patch restore_resource_path(demo_web)
+    expect(flash[:notice]).to eq("Resource restored to your current session.")
     patch unpin_resource_path(demo_web)
+    expect(flash[:notice]).to eq("Resource unpinned for this session.")
     get resources_path(visibility: "visible")
     expect(Nokogiri::HTML(response.body).css("tbody tr th").map { |c| c.text.strip }).to eq([ "Aaa Other", "Alpha Web" ])
     expect(demo_other.reload).to have_attributes(pinned: false, hidden: false)

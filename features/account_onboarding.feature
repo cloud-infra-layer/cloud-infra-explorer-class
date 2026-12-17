@@ -5,13 +5,19 @@ Feature: OAuth sign-in, AWS account onboarding, and account-wide scope
   So that I only see my own live infrastructure and permissions clearly
 
   @unauthenticated
-  Scenario: Unauthenticated user signs in with Google OAuth and sees Demo Mode first
-    Given a Sample Environment exists
+  Scenario: Unauthenticated visitor explores Demo Mode first, while live accounts require OAuth sign-in
+    Given a Sample Environment exists with a demo resource "Demo web server"
     When I visit the dashboard
+    Then I should see "Demo Mode"
+    And I should see "Sample Environment"
+    And I should see a "Sign in" link
+    When I visit the resource listing
+    Then the resource results should include "Demo web server"
+    When I visit the cloud accounts page
     Then I should be on the login page
     When I sign in with Google
     Then I should see "Demo Mode"
-    And I should see "Sample Environment"
+    And I should see "Connect Account"
 
   @manual_scan
   Scenario: Connecting a live AWS account verifies STS, runs initial discovery, and filters by region

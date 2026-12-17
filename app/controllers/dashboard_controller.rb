@@ -1,4 +1,6 @@
 class DashboardController < ApplicationController
+  skip_before_action :require_authentication, only: :index
+
   COST_RANGES = %w[3M 6M 1Y YTD MAX].freeze
 
   def index
