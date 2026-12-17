@@ -103,6 +103,15 @@ class DashboardController < ApplicationController
     end
   end
 
+  DATABASE_ENGINE_LABELS = {
+    "mysql" => "MySQL",
+    "postgres" => "PostgreSQL",
+    "postgresql" => "PostgreSQL",
+    "mariadb" => "MariaDB",
+    "aurora-mysql" => "Aurora MySQL",
+    "aurora-postgresql" => "Aurora PostgreSQL"
+  }.freeze
+
   def category_insight(key, resources)
     return nil if resources.empty?
 
@@ -117,7 +126,8 @@ class DashboardController < ApplicationController
       "#{resources.size} #{resources.one? ? 'bucket' : 'buckets'} · #{number_with_delimiter(objects)} objects"
     when "databases"
       engines = resources.map { |resource| resource.metadata.to_h["engine"].presence }.compact.uniq
-      engines.any? ? "#{resources.size} instances · #{engines.map(&:capitalize).join(', ')}" : "#{resources.size} instances"
+      labels = engines.map { |engine| DATABASE_ENGINE_LABELS.fetch(engine.to_s.downcase) { engine.to_s.capitalize } }
+      labels.any? ? "#{resources.size} instances · #{labels.join(', ')}" : "#{resources.size} instances"
     when "ai"
       active = resources.count { |resource| resource.metadata.to_h["lifecycle_status"].to_s == "ACTIVE" }
       "#{active} active #{active == 1 ? 'model' : 'models'}"
@@ -241,8 +251,10 @@ class DashboardController < ApplicationController
       environment.resource_groups.includes(resource_group_memberships: :resource).order(:id).to_a
     end
 
+    hidden_ids = environment.demo? ? demo_hidden_ids : nil
     groups.map do |group|
       member_resources = environment.demo? ? group.resources.to_a : group.resource_group_memberships.map(&:resource)
+      member_resources = member_resources.reject { |resource| environment.demo? ? hidden_ids.include?(resource.id) : resource.hidden? }
       health = HealthEvaluator.new(
         environment: environment,
         resources: member_resources,

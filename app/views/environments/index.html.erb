@@ -1,8 +1,9 @@
 <% content_for :title, "Cloud Accounts | Cloud Infrastructure Explorer" %>
 
 <section class="content-panel">
-  <div class="section-header-row section-header-row--actions-only">
-    <%= link_to "Connect Account", new_environment_path, class: "inventory-button" %>
+  <div class="section-header-row">
+    <h2 class="health-panel-title">Cloud Accounts</h2>
+    <%= link_to "Connect Account", new_environment_path, class: "refresh-button" %>
   </div>
 
   <%= render "shared/flash_toast" %>
@@ -37,7 +38,14 @@
             <%= link_to "Edit", edit_environment_path(environment), class: "cost-chart-range" %>
             <%= button_to "Disconnect", environment_path(environment), method: :delete,
                   class: "cost-chart-range cost-chart-range--danger",
-                  form: { data: { turbo: false, turbo_confirm: "Disconnect #{environment.name} and remove its cached inventory?" } } %>
+                  form: {
+                    data: {
+                      turbo: false,
+                      controller: "confirm",
+                      confirm_message_value: "Disconnect #{environment.name} and remove its cached inventory?",
+                      action: "submit->confirm#submit"
+                    }
+                  } %>
           </div>
         </article>
       <% end %>

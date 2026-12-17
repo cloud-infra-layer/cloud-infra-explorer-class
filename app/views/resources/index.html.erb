@@ -145,7 +145,7 @@
         </details>
       <% end %>
 
-      <details class="filter-popover" data-action="toggle->filter-popovers#toggle">
+      <details class="filter-popover filter-popover--right" data-action="toggle->filter-popovers#toggle">
         <summary class="cost-chart-range filter-popover-trigger <%= "is-active" if @selected_health == "at_risk" %>">
           Health<%= ": At risk" if @selected_health == "at_risk" %> ▾
         </summary>
@@ -201,7 +201,14 @@
         <%= link_to "Edit group", edit_resource_group_path(@selected_group), class: "cost-chart-range" %>
         <%= button_to "Delete group", resource_group_path(@selected_group), method: :delete,
               class: "cost-chart-range cost-chart-range--danger",
-              form: { data: { turbo: false, turbo_confirm: "Delete resource group #{@selected_group.name}?" } } %>
+              form: {
+                data: {
+                  turbo: false,
+                  controller: "confirm",
+                  confirm_message_value: "Delete resource group #{@selected_group.name}?",
+                  action: "submit->confirm#submit"
+                }
+              } %>
       </div>
     </div>
   </section>

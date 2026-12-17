@@ -25,6 +25,22 @@ export default class extends Controller {
     this.popovers.forEach((details) => {
       if (details !== current) details.open = false
     })
+
+    const panel = current.querySelector(".filter-popover-panel")
+    if (!panel) return
+
+    panel.style.left = ""
+    panel.style.right = ""
+    const rect = panel.getBoundingClientRect()
+    if (rect.right > window.innerWidth - 12) {
+      panel.style.left = "auto"
+      panel.style.right = "0"
+    }
+    const adjusted = panel.getBoundingClientRect()
+    if (adjusted.left < 12) {
+      panel.style.right = "auto"
+      panel.style.left = "0"
+    }
   }
 
   closeAll() {

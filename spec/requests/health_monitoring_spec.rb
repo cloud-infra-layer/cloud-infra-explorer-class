@@ -12,6 +12,7 @@ RSpec.describe "System health signals and inventory filtering", type: :request d
     expect(health_panel).not_to be_nil
     expect(health_panel.at_css(".health-panel-header .health-pill")).to be_nil
     expect(health_panel.text).to include("1 critical", "2 warnings", "AWS Bedrock spend accelerating", "demo-app-db", "Demo staging server")
+    expect(doc.at_css("a.category-card[href*='databases']").text).to include("PostgreSQL, MySQL")
 
     get resources_path(health: "at_risk")
     expect(response).to have_http_status(:ok)
@@ -21,6 +22,7 @@ RSpec.describe "System health signals and inventory filtering", type: :request d
     expect(inv_doc.css("details.resource-health-details summary .health-pill").map { |el| el.text.strip }).to all(include("Warning"))
     expect(inv_doc.css("details.resource-health-details .health-details-body").map(&:text).join(" ")).to include("Single-AZ")
     expect(inv_doc.at_css(".inventory-footer-actions a.cost-chart-range").text.strip).to eq("Back to overview")
+    expect(inv_doc.css("details.filter-popover.filter-popover--right summary").map(&:text).join).to include("Health")
     expect(inv_doc.css("a.console-link")).to be_empty
     expect(inv_doc.css("form[action='#{demo_console_path}'] button.console-link--button").map(&:text)).to all(eq("AWS Console"))
 

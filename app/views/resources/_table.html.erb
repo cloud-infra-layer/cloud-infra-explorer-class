@@ -27,9 +27,9 @@
            entries = resource_metadata_entries(resource) %>
         <tr class="<%= row_classes.join(" ") %>">
           <th scope="row"><%= resource.name %></th>
-          <td><%= category_label(resource.service) %></td>
-          <td><%= provider_label(resource.provider) %></td>
-          <td><%= service_label(resource.service) %></td>
+          <td class="resource-category-cell"><%= category_label(resource.service) %></td>
+          <td class="resource-provider-cell"><%= provider_label(resource.provider) %></td>
+          <td class="resource-service-cell"><%= service_label(resource.service) %></td>
           <td class="resource-region-cell"><%= resource.region.presence || "Unknown" %></td>
           <td class="resource-health-cell">
             <% if health[:severity] == "healthy" %>

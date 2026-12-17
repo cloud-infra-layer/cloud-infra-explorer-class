@@ -223,6 +223,31 @@ RSpec.describe "Resource groups and inventory filters", type: :request do
     group_doc = Nokogiri::HTML(response.body)
     expect(group_doc.at_css(".active-filter-tokens").text).to include("Group:", "East Compute Fleet")
     expect(group_doc.css("tbody th[scope='row']").map(&:text)).to eq([ "Web East" ])
+    delete_form = group_doc.at_css(".group-filter-panel form[method='post']")
+    expect(delete_form["data-controller"]).to eq("confirm")
+    expect(delete_form["data-action"]).to eq("submit->confirm#submit")
+    expect(delete_form["data-confirm-message-value"]).to include("East Compute Fleet")
+  end
+
+  it "excludes hidden resources from Overview Resource Groups cards consistently with System Health and Service Categories" do
+    auth = sign_in_via_oauth
+    env = auth.fetch(:workspace).environments.create!(name: "Hidden Sync Env", provider: "aws", region: "us-east-2")
+    ec2 = env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-hidden", name: "Stopped Box",
+      region: "us-east-2", hidden: true, metadata: { "state" => "stopped", "estimated_monthly_cost_usd" => "7.50" })
+    s3 = env.resources.create!(provider: "aws", service: "s3", resource_id: "b-visible", name: "Visible Bucket",
+      region: "us-east-2", hidden: false, metadata: {})
+    group = env.resource_groups.create!(name: "Mixed Group")
+    group.resource_group_memberships.create!(resource: ec2)
+    group.resource_group_memberships.create!(resource: s3)
+
+    get root_path(environment_id: env.id)
+    expect(response).to have_http_status(:ok)
+    doc = Nokogiri::HTML(response.body)
+    expect(doc.at_css(".health-panel").text).to include("No active risk signals")
+    stack_card = doc.at_css(".stack-card")
+    expect(stack_card.at_css(".health-pill").text.strip).to eq("Healthy")
+    expect(stack_card.text).to include("1 resource", "No member cost estimates")
+    expect(stack_card.text).not_to include("$7.50")
   end
 
   it "simulates a session-only Refresh resources scan in Demo Mode" do

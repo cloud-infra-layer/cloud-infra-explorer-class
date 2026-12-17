@@ -224,7 +224,7 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
     assert_select "a.category-card[href=?]",
       resources_path(environment_id: environment.id, category: category),
       count: 1 do
-      assert_select "h2", name
+      assert_select "h3", name
       assert_select ".resource-count",
         "#{count} #{count == 1 ? 'resource' : 'resources'}"
     end

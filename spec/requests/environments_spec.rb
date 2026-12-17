@@ -106,8 +106,13 @@ RSpec.describe "Connected AWS accounts", type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.body).not_to include("Test Connection")
     doc = Nokogiri::HTML(response.body)
+    expect(doc.at_css("h2.health-panel-title")&.text).to eq("Cloud Accounts")
     disconnect_button = doc.at_css("button.cost-chart-range--danger")
     expect(disconnect_button&.text).to eq("Disconnect")
+    disconnect_form = disconnect_button&.ancestors("form")&.first
+    expect(disconnect_form["data-controller"]).to eq("confirm")
+    expect(disconnect_form["data-action"]).to eq("submit->confirm#submit")
+    expect(disconnect_form["data-confirm-message-value"]).to include("Live Account")
   end
 
   it "isolates environments across workspaces" do
