@@ -76,7 +76,7 @@ does not load Minitest's `test_helper.rb` or runner.
 | `spec/requests/scans_spec.rb` | Scans controller tests | Access guards, credential failures, Cost Explorer denial/unavailability remediation, input validation, CSRF, HTTP-to-database integration, feedback, and dashboard refresh presentation |
 | `spec/requests/sessions_spec.rb` | Auth & guest Demo Mode | Unauthenticated guest access to `/` and `/resources`, session-only demo pin/hide isolation, protected `/environments` and `/scans`, and Google/GitHub OAuth login/logout |
 | `spec/services/health_evaluator_spec.rb` | Additional RSpec coverage | EC2/RDS health thresholds, single-finding-per-resource deduplication, cost MoM surge ranking, partial scan priority, Overview 5-item cap, and account vs. member signal separation |
-| `spec/requests/health_monitoring_spec.rb` | Additional RSpec coverage | Overview posture badge, `?health=at_risk` inventory filtering, safe HTTPS `console_url` filtering, `$0` Cost Explorer Y-axis ticks, and non-doubled `"AWS ..."` labels |
+| `spec/requests/health_monitoring_spec.rb` | Additional RSpec coverage | Overview risk counts, `?health=at_risk` inventory filtering, Demo Mode `AWS Console` pop-up vs. live HTTPS `console_url` filtering, right-aligned `Health` popover, sorted DB engine labels, `$0` Cost Explorer Y-axis ticks, and non-doubled `"AWS ..."` labels |
 | `spec/models/resource_group_spec.rb` | Additional RSpec coverage | Name uniqueness validation, cross-environment rejection, member-only cost estimates (including Bedrock), and `ON DELETE CASCADE` under `ResourceSync` `delete_all` |
 | `spec/requests/resource_groups_spec.rb` | Additional RSpec coverage | Guest session-only demo group CRUD and simulated scans, workspace/IDOR isolation, live group CRUD + member checkbox selection on create/edit, HTML escaping, and safe environment disconnect |
 | `spec/helpers/resources_helper_spec.rb` | Additional RSpec coverage | Cost Explorer `service_code` label normalization (no `"AWS AWS ..."` double prefix) and distinct fallback chart color assignment |
@@ -144,9 +144,7 @@ Minitest remains supplementary regression coverage; not every behavior has a
 dedicated RSpec counterpart. Cucumber covers inventory browsing and filtering,
 pin/unpin and hide/restore, guest access and OAuth onboarding, Cost Explorer,
 health monitoring, guest and live resource group CRUD, and manual scan success
-and failure. Guest session isolation and simulated scans also have request
-coverage. Additional browser-level checks for guest personalization, simulated
-refreshes, and combined filters would extend acceptance coverage.
+and failure. Guest session isolation, simulated refreshes, and combined filters also have RackTest Cucumber and request coverage; additional browser-level JavaScript checks would extend coverage beyond RackTest.
 
 Rails system tests exercise manual scan loading-state feedback and
 duplicate-submission prevention at desktop and mobile viewport sizes. RackTest
@@ -161,14 +159,14 @@ authorized read-only credentials.
 
 ### Project launch CI baseline
 
-[GitHub Actions CI run #193](https://github.com/cloud-infra-layer/cloud-infra-explorer-class/actions/runs/49968077014)
-passed for commit `170d262`, with the following results:
+[GitHub Actions CI run #196](https://github.com/cloud-infra-layer/cloud-infra-explorer-class/actions/runs/49971636673)
+passed for commit `1cc521a`, with the following results:
 
 | Suite or check | Result |
 |---|---|
 | RSpec | 322 examples, 0 failures |
 | Minitest | 150 runs, 1,672 assertions, 0 failures or errors |
-| Cucumber | 29 scenarios and 249 steps, all passed |
+| Cucumber | 42 scenarios and 385 steps, all passed |
 | Merged SimpleCov line coverage | 93.05% (91.00% project minimum) |
 | Rails system tests, lint and security checks | Passed |
 

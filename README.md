@@ -68,7 +68,7 @@ is not required to evaluate the seeded `Sample Environment` demo or run the auto
 | Technology | Purpose |
 |---|---|
 | Ruby 3.3.14 | Programming language |
-| Rails 8.1.4 | Web application framework |
+| Rails 8.1.4.1 | Web application framework |
 | PostgreSQL 15+ | Relational database |
 | HTML / CSS / JavaScript | Frontend |
 | Git / GitHub | Version control and collaboration |
@@ -301,7 +301,7 @@ bin/rails test
 ```bash
 bundle exec cucumber
 ```
-*(29 acceptance scenarios covering guest Demo Mode, OAuth login, AWS account onboarding & Billing IAM Access diagnostics, system health signals, resource groups, account-wide Cost Explorer, inventory search/category/region filters, pin/hide/restore, and successful/failed async manual scans with mocked AWS.)*
+*(42 acceptance scenarios covering guest Demo Mode, session-isolated guest personalization & combined inventory filters, simulated demo refresh, OAuth login, AWS account onboarding & Billing IAM Access diagnostics, system health signals, resource groups, account-wide Cost Explorer, inventory search/category/region filters, pin/hide/restore, and successful/failed async manual scans with mocked AWS.)*
 
 **4. Rails system-test runner**:
 
@@ -338,14 +338,14 @@ GitHub Actions runs Rails tests, RSpec, Cucumber, system tests, lint, and securi
 
 ### Project launch CI baseline
 
-[GitHub Actions CI run #193](https://github.com/cloud-infra-layer/cloud-infra-explorer-class/actions/runs/49968077014)
-passed for commit `170d262`, with the following results:
+[GitHub Actions CI run #196](https://github.com/cloud-infra-layer/cloud-infra-explorer-class/actions/runs/49971636673)
+passed for commit `1cc521a`, with the following results:
 
 | Suite or check | Result |
 |---|---|
 | RSpec | 322 examples, 0 failures |
 | Minitest | 150 runs, 1,672 assertions, 0 failures or errors |
-| Cucumber | 29 scenarios and 249 steps, all passed |
+| Cucumber | 42 scenarios and 385 steps, all passed |
 | Merged SimpleCov line coverage | 93.05% (91.00% project minimum) |
 | Rails system tests, lint and security checks | Passed |
 
