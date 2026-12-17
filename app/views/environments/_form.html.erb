@@ -8,8 +8,12 @@
       </li>
 
       <li>
-        <strong>Read-only permissions:</strong> Click <strong>Next</strong> and attach <code>ReadOnlyAccess</code>, or create a custom JSON policy using the minimal read-only permissions below. Also enable <strong>Cost Explorer</strong> in <strong>AWS Billing and Cost Management</strong> to sync monthly spend.
+        <strong>Read-only permissions:</strong> Click <strong>Next</strong> and attach <code>ReadOnlyAccess</code>, or create a custom JSON policy using the minimal read-only permissions below.
         <pre class="policy-code"><code><%= read_only_policy_json %></code></pre>
+      </li>
+
+      <li>
+        <strong>Billing &amp; Cost Explorer access (required even with <code>ReadOnlyAccess</code>):</strong> As the AWS account root user (or billing-authorized admin), open <strong>AWS Billing and Cost Management → Account settings</strong>, turn on <strong>IAM user and role access to Billing information</strong> (<em>Activate IAM Access</em>), and open <strong>Cost Explorer</strong> once to initialize spend tracking.
       </li>
 
       <li>

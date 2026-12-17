@@ -21,6 +21,7 @@ class DashboardController < ApplicationController
 
     @denied_types = permission_denied_types(@latest_scan)
     @cost_permission_denied = @denied_types.include?("cost")
+    @cost_unavailable = Array(@latest_scan&.error_details).any? { |detail| detail["resource_type"] == "cost" && detail["code"] == "cost_unavailable" }
 
     visible = if @connected_environment
       scope = @connected_environment.resources.where(provider: "aws", service: Resource::SERVICES)
@@ -42,7 +43,9 @@ class DashboardController < ApplicationController
     return [] unless scan
 
     Array(scan.error_details).filter_map do |detail|
-      detail["resource_type"] if CloudProvider::Adapter.permission_denied_message?(detail["message"])
+      if detail["code"] == "cost_access_denied" || CloudProvider::Adapter.permission_denied_message?(detail["message"])
+        detail["resource_type"]
+      end
     end.uniq
   end
 

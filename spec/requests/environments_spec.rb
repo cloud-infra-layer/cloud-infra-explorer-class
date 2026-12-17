@@ -205,8 +205,8 @@ RSpec.describe "Connected AWS accounts", type: :request do
 
     get new_environment_path
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Read-Only IAM Role Setup", sandbox_arn)
-    expect(response.body).not_to include("hidden-sandbox-external-id", "IAM user", "access keys")
+    expect(response.body).to include("Read-Only IAM Role Setup", sandbox_arn, "IAM user and role access to Billing information", "Cost Explorer")
+    expect(response.body).not_to include("hidden-sandbox-external-id", "create an IAM user", "access keys")
   ensure
     prev_arn.nil? ? ENV.delete("SANDBOX_DEMO_ROLE_ARN") : ENV["SANDBOX_DEMO_ROLE_ARN"] = prev_arn
     prev_ext.nil? ? ENV.delete("SANDBOX_DEMO_EXTERNAL_ID") : ENV["SANDBOX_DEMO_EXTERNAL_ID"] = prev_ext

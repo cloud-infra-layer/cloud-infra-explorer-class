@@ -218,4 +218,48 @@ RSpec.describe "Manual scans", type: :request do
     get dashboard_path
     expect(Nokogiri::HTML(response.body).css("form[action$='/scans']")).to be_empty
   end
+
+  it "surfaces partial scan status and Billing IAM Access remediation when Cost Explorer denies read access" do
+    cost_error = {
+      resource_type: "cost",
+      code: "cost_access_denied",
+      message: "AWS denied read access to Cost Explorer. Activate IAM user and role access to Billing information in AWS Billing Account Settings."
+    }
+    allow(adapter).to receive(:list_costs).and_return(costs: [], errors: [ cost_error ])
+
+    perform_enqueued_jobs do
+      post path
+    end
+
+    expect(environment.scans.sole.status).to eq("partial")
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+
+    document = Nokogiri::HTML(response.body)
+    expect(document.at_css(".scan-popup[role=alert]").text).to include("Scan partially completed", "COST:", "Billing information")
+    expect(document.at_css("#cost-explorer").text).to include(
+      "No read access to Cost Explorer",
+      "IAM user and role access to Billing information",
+      "ReadOnlyAccess",
+      "ce:GetCostAndUsage"
+    )
+  end
+
+  it "surfaces Cost Explorer unavailability guidance when Cost Explorer has no data yet" do
+    cost_error = {
+      resource_type: "cost",
+      code: "cost_unavailable",
+      message: "Cost Explorer data is not yet available for this AWS account. Enable Cost Explorer in AWS Billing or retry later."
+    }
+    allow(adapter).to receive(:list_costs).and_return(costs: [], errors: [ cost_error ])
+
+    perform_enqueued_jobs do
+      post path
+    end
+
+    expect(environment.scans.sole.status).to eq("partial")
+    follow_redirect!
+    document = Nokogiri::HTML(response.body)
+    expect(document.at_css("#cost-explorer").text).to include("Cost Explorer data unavailable", "24 hours")
+  end
 end

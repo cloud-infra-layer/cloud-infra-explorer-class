@@ -157,7 +157,18 @@
 <% elsif @cost_permission_denied %>
   <section id="cost-explorer" class="content-panel cost-panel" aria-labelledby="cost-overview-heading">
     <h2 id="cost-overview-heading">Cost Explorer</h2>
-    <p class="permission-badge">No read access. Grant <code>ce:GetCostAndUsage</code> to display monthly spend trends.</p>
+    <p class="permission-badge">No read access to Cost Explorer</p>
+    <p class="page-description">
+      Even with <code>ReadOnlyAccess</code>, AWS denies Cost Explorer until <strong>IAM user and role access to Billing information</strong> is activated in <strong>AWS Billing → Account settings</strong>, <strong>Cost Explorer</strong> is opened once to enable it, and <code>ce:GetCostAndUsage</code> is permitted.
+    </p>
+  </section>
+<% elsif @cost_unavailable %>
+  <section id="cost-explorer" class="content-panel cost-panel" aria-labelledby="cost-overview-heading">
+    <h2 id="cost-overview-heading">Cost Explorer</h2>
+    <p class="permission-badge">Cost Explorer data unavailable</p>
+    <p class="page-description">
+      Open <strong>Cost Explorer</strong> in <strong>AWS Billing and Cost Management</strong> to initialize it and allow up to 24 hours for AWS to populate monthly spend history.
+    </p>
   </section>
 <% end %>
 

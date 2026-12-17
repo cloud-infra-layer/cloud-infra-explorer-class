@@ -68,7 +68,7 @@ class ScanCoordinator
       cost_errors = sync_costs ? run_cost_sync(credentials) : []
       all_errors = errors + region_warnings + cost_errors
 
-      status = if errors.empty? && region_warnings.empty?
+      status = if errors.empty? && region_warnings.empty? && cost_errors.empty?
         "completed"
       elsif successful_types.empty?
         "failed"
