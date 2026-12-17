@@ -28,10 +28,15 @@ Then("I should see the group filter header for {string}") do |name|
   end
 end
 
-Then("I should not see group editing controls") do
-  expect(page).not_to have_link("Edit group")
-  expect(page).not_to have_button("Delete group")
-  expect(page).not_to have_css(".group-assign-details")
+When("I click the {string} button") do |label|
+  click_button label
+end
+
+Then("I should see the demo prompt {string} with action {string}") do |message, action_label|
+  within(".toast-popup--demo") do
+    expect(page).to have_text(message)
+    expect(page).to have_link(action_label)
+  end
 end
 
 When("I create a group named {string} with summary {string}") do |name, summary|
@@ -41,37 +46,20 @@ When("I create a group named {string} with summary {string}") do |name, summary|
   click_button "Create group"
 end
 
-When("I tag {string} with group {string}") do |resource_name, group_name|
-  within("tbody tr", text: resource_name) do
-    find("details.group-assign-details summary").click
-    select group_name, from: "resource_group_id"
-    click_button "Add"
-  end
+When("I edit the group to select {string}") do |resource_name|
+  click_link "Edit group"
+  check resource_name
+  click_button "Save group"
 end
 
-Then("I should see group tag {string} on {string}") do |group_name, resource_name|
-  within("tbody tr", text: resource_name) do
-    expect(page).to have_css(".group-tag-link", text: group_name)
-  end
-end
-
-When("I remove group tag {string} from {string}") do |group_name, resource_name|
-  within("tbody tr", text: resource_name) do
-    within(".group-tag-item", text: group_name) do
-      click_button "×"
-    end
-  end
+When("I edit the group to unselect {string}") do |resource_name|
+  click_link "Edit group"
+  uncheck resource_name
+  click_button "Save group"
 end
 
 When("I delete the group") do
   within(".group-filter-panel") do
     click_button "Delete group"
-  end
-end
-
-When("I save the filtered resources as group {string}") do |name|
-  within(".save-group-popover-panel", visible: :all) do
-    find("input[name='resource_group[name]']", visible: :all).set(name)
-    find("input[type='submit']", visible: :all).click
   end
 end

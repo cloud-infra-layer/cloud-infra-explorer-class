@@ -23,6 +23,26 @@
     <%= form.text_area :summary, rows: 3, placeholder: "Purpose, dependencies, or notes for this group." %>
   </div>
 
+  <fieldset class="group-resources-fieldset">
+    <legend>Member resources</legend>
+    <%= hidden_field_tag "resource_group[resource_ids][]", "" %>
+    <% if available_resources.empty? %>
+      <p class="empty-state">No synced AWS resources in this account yet.</p>
+    <% else %>
+      <div class="group-resource-checklist">
+        <% available_resources.each do |resource| %>
+          <label class="group-resource-option" for="<%= dom_id(resource, :member) %>">
+            <%= check_box_tag "resource_group[resource_ids][]", resource.id, selected_resource_ids.include?(resource.id), id: dom_id(resource, :member) %>
+            <span class="group-resource-main">
+              <strong><%= resource.name %></strong>
+              <span class="group-resource-meta"><%= service_label(resource.service) %> · <%= resource.region.presence || "Unknown" %> · <%= resource.resource_id %></span>
+            </span>
+          </label>
+        <% end %>
+      </div>
+    <% end %>
+  </fieldset>
+
   <div class="form-actions">
     <%= form.submit submit_label, class: "refresh-button" %>
     <%= link_to "Cancel", cancel_path, class: "cost-chart-range" %>

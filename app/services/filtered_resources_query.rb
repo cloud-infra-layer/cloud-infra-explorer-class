@@ -49,14 +49,14 @@ class FilteredResourcesQuery
       scope = scope.where.not(id: @demo_hidden_ids) if @visibility == "visible" && @demo_hidden_ids.any?
       scope = (@demo_hidden_ids.any? ? scope.where(id: @demo_hidden_ids) : scope.none) if @visibility == "hidden"
       scope = (@demo_pinned_ids.any? ? scope.where(id: @demo_pinned_ids) : scope.none) if @pinned_only
-      resources = scope.includes(:environment, :resource_group_memberships, :resource_groups).search(@query).to_a.sort_by do |resource|
+      resources = scope.includes(:environment).search(@query).to_a.sort_by do |resource|
         [ @demo_pinned_ids.include?(resource.id) ? 0 : 1, resource.name.to_s.downcase, resource.resource_id.to_s ]
       end
     else
       scope = scope.visible if @visibility == "visible"
       scope = scope.hidden if @visibility == "hidden"
       scope = scope.where(pinned: true) if @pinned_only
-      resources = scope.includes(:environment, :resource_group_memberships, :resource_groups).search(@query).pinned_first.to_a
+      resources = scope.includes(:environment).search(@query).pinned_first.to_a
     end
 
     health_by_resource_id = HealthEvaluator.evaluate_resources(resources)

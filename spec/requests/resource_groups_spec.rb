@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Resource groups and inventory tags", type: :request do
+RSpec.describe "Resource groups and inventory filters", type: :request do
   it "lets guests filter demo resources by group with member-only health and Bedrock estimates" do
     load Rails.root.join("db/seeds.rb")
 
@@ -30,21 +30,26 @@ RSpec.describe "Resource groups and inventory tags", type: :request do
     filter_panel = filter_doc.at_css(".group-filter-panel")
     expect(filter_panel).not_to be_nil
     expect(filter_panel.text).to include("3-Tier Web Application", "$19.50/mo est.", "1 unestimated")
+    expect(filter_doc.css("thead th").map(&:text)).not_to include("Groups")
     expect(filter_doc.css("tbody th[scope='row']").map(&:text)).to contain_exactly(
       "Demo web server", "demo-app-db", "Demo application assets"
     )
-    expect(filter_doc.css(".group-assign-details")).to be_empty
-    expect(filter_doc.css("a").map { |el| el.text.strip }).not_to include("Edit group", "+ New group")
+    expect(filter_doc.css("form[action='#{demo_prompt_path}'] button").map(&:text)).to include("+ New group", "Edit group", "Delete group")
+    expect(filter_doc.css("a[href*='/groups/']")).to be_empty
+
+    post demo_prompt_path, params: { action_name: "edit_group", return_to: "resources", group_id: web_group.id }
+    expect(response).to redirect_to(resources_path(group_id: web_group.id))
+    follow_redirect!
+    expect(response.body).to include("Demo Mode is read-only. Sign in and connect an AWS account to edit resource groups.", "Sign in")
   end
 
-  it "isolates live groups across workspaces and blocks guest access or mutations on live groups" do
+  it "isolates live groups across workspaces and blocks guest access or cross-tenant resource assignments" do
     other_workspace = Workspace.create!(name: "Private Org")
     other_env = other_workspace.environments.create!(name: "Private Cloud", provider: "aws", region: "us-east-1")
     other_res = other_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-priv", name: "Private EC2", region: "us-east-1", metadata: {})
     other_group = other_env.resource_groups.create!(name: "Private Stack")
-    other_membership = other_group.resource_group_memberships.create!(resource: other_res)
 
-    # Guest cannot filter by live groups or create/modify groups or memberships.
+    # Guest cannot filter by live groups or create/modify groups.
     get resources_path(group_id: other_group.id)
     expect(response).to have_http_status(:not_found)
 
@@ -54,11 +59,7 @@ RSpec.describe "Resource groups and inventory tags", type: :request do
     post resource_groups_path, params: { resource_group: { name: "Injected" } }, headers: { "Accept" => "application/json" }
     expect(response).to have_http_status(:unauthorized)
 
-    post resource_group_memberships_path, params: { resource_group_id: other_group.id, resource_id: other_res.id },
-      headers: { "Accept" => "application/json" }
-    expect(response).to have_http_status(:unauthorized)
-
-    # Signed-in user in another workspace cannot filter, edit, delete, or assign across workspaces.
+    # Signed-in user in another workspace cannot view, edit, delete, or attach resources from another workspace.
     auth = sign_in_via_oauth
     my_env = auth.fetch(:workspace).environments.create!(name: "My Cloud", provider: "aws", region: "us-east-1")
     my_group = my_env.resource_groups.create!(name: "My Stack")
@@ -72,18 +73,14 @@ RSpec.describe "Resource groups and inventory tags", type: :request do
     delete resource_group_path(other_group)
     expect(response).to have_http_status(:not_found)
 
-    post resource_group_memberships_path, params: {
-      resource_group_id: my_group.id,
-      resource_id: other_res.id
+    patch resource_group_path(my_group), params: {
+      resource_group: { name: "My Stack", resource_ids: [ other_res.id ] }
     }
     expect(response).to have_http_status(:not_found)
-    expect(my_group.resource_group_memberships).to be_empty
-
-    delete resource_group_membership_path(other_membership)
-    expect(response).to have_http_status(:not_found)
+    expect(my_group.reload.resources).to be_empty
   end
 
-  it "supports live group CRUD, inline inventory tagging/untagging, HTML escaping, and safe environment disconnect" do
+  it "supports live group CRUD, adding/dropping members on edit, HTML escaping, and safe environment disconnect" do
     auth = sign_in_via_oauth
     env = auth.fetch(:workspace).environments.create!(name: "Live Team Env", provider: "aws", region: "us-east-2")
     ec2 = env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-live-1", name: "App Node", region: "us-east-2",
@@ -93,32 +90,20 @@ RSpec.describe "Resource groups and inventory tags", type: :request do
 
     get new_resource_group_path(environment_id: env.id)
     expect(response).to have_http_status(:ok)
+    expect(response.body).to include("App Node", "Main DB")
 
     xss = "<script>alert('stack')</script>"
     post resource_groups_path, params: {
       resource_group: {
         environment_id: env.id,
         name: xss,
-        summary: xss
+        summary: xss,
+        resource_ids: [ "", ec2.id.to_s, rds.id.to_s ]
       }
     }
     created = env.resource_groups.sole
     expect(response).to redirect_to(resources_path(environment_id: env.id, group_id: created.id))
-
-    post resource_group_memberships_path, params: {
-      resource_group_id: created.id,
-      resource_id: ec2.id,
-      environment_id: env.id,
-      group_id: created.id
-    }
-    expect(response).to redirect_to(resources_path(environment_id: env.id, group_id: created.id))
-
-    post resource_group_memberships_path, params: {
-      resource_group_id: created.id,
-      resource_id: rds.id,
-      environment_id: env.id,
-      group_id: created.id
-    }
+    expect(created.resources).to contain_exactly(ec2, rds)
 
     get resources_path(environment_id: env.id, group_id: created.id)
     expect(response).to have_http_status(:ok)
@@ -128,16 +113,20 @@ RSpec.describe "Resource groups and inventory tags", type: :request do
     expect(doc.at_css(".group-filter-panel").text).to include("$27.00/mo est.")
     expect(doc.css("tbody th[scope='row']").map(&:text)).to contain_exactly("App Node", "Main DB")
 
+    get edit_resource_group_path(created)
+    expect(response).to have_http_status(:ok)
+    edit_doc = Nokogiri::HTML(response.body)
+    expect(edit_doc.css("input[type='checkbox'][checked]").map { |input| input["value"] }).to contain_exactly(
+      ec2.id.to_s, rds.id.to_s
+    )
+
+    # Drop App Node and keep Main DB via Edit Group form
     patch resource_group_path(created), params: {
-      resource_group: { name: "Checkout Service", summary: "Updated summary" }
+      resource_group: { name: "Checkout Service", summary: "Updated summary", resource_ids: [ "", rds.id.to_s ] }
     }
     expect(response).to redirect_to(resources_path(environment_id: env.id, group_id: created.id))
     expect(created.reload.name).to eq("Checkout Service")
-
-    membership = created.resource_group_memberships.find_by!(resource: ec2)
-    delete resource_group_membership_path(membership, environment_id: env.id, group_id: created.id)
-    expect(response).to redirect_to(resources_path(environment_id: env.id, group_id: created.id))
-    expect(created.resource_group_memberships.count).to eq(1)
+    expect(created.resources).to contain_exactly(rds)
 
     # Disconnecting the environment deletes groups and memberships cleanly without FK errors.
     expect {
@@ -148,21 +137,27 @@ RSpec.describe "Resource groups and inventory tags", type: :request do
     expect(response).to redirect_to(environments_path)
   end
 
-  it "validates group forms and allows deleting a single group" do
+  it "validates group forms, supports clearing all members on edit, and allows deleting a single group" do
     auth = sign_in_via_oauth
     get new_resource_group_path
     expect(response).to redirect_to(environments_path)
 
     env = auth.fetch(:workspace).environments.create!(name: "Validation Env", provider: "aws", region: "us-east-1")
+    ec2 = env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-val", name: "Val Box", region: "us-east-1", metadata: {})
 
-    post resource_groups_path, params: { resource_group: { environment_id: env.id, name: "" } }
+    post resource_groups_path, params: { resource_group: { environment_id: env.id, name: "", resource_ids: [ ec2.id ] } }
     expect(response).to have_http_status(:unprocessable_entity)
 
-    post resource_groups_path, params: { resource_group: { environment_id: env.id, name: "Temp Group" } }
+    post resource_groups_path, params: { resource_group: { environment_id: env.id, name: "Temp Group", resource_ids: [ ec2.id ] } }
     group = env.resource_groups.sole
+    expect(group.resources).to contain_exactly(ec2)
 
     patch resource_group_path(group), params: { resource_group: { name: "" } }
     expect(response).to have_http_status(:unprocessable_entity)
+
+    patch resource_group_path(group), params: { resource_group: { name: "Temp Group", resource_ids: [ "" ] } }
+    expect(response).to redirect_to(resources_path(environment_id: env.id, group_id: group.id))
+    expect(group.reload.resources).to be_empty
 
     expect {
       delete resource_group_path(group)
@@ -170,43 +165,41 @@ RSpec.describe "Resource groups and inventory tags", type: :request do
     expect(response).to redirect_to(resources_path(environment_id: env.id))
   end
 
-  it "renders unified filter tokens, switches groups in inventory, and saves filtered results as a group" do
+  it "renders unified filter tokens and switches groups in inventory without Groups table column or Save as group" do
     auth = sign_in_via_oauth
     env = auth.fetch(:workspace).environments.create!(name: "Token Bar Env", provider: "aws", region: "us-east-1")
-    ec2_east = env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-e1", name: "Web East", region: "us-east-1", metadata: { state: "running" })
+    ec2 = env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-e1", name: "Web East", region: "us-east-1", metadata: { state: "running" })
     env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-w1", name: "Web West", region: "us-west-2", metadata: { state: "running" })
-    env.resources.create!(provider: "aws", service: "s3", resource_id: "b-e1", name: "Bucket East", region: "us-east-1", metadata: {})
+    group = env.resource_groups.create!(name: "East Compute Fleet")
+    group.resource_group_memberships.create!(resource: ec2)
 
-    get resources_path(environment_id: env.id, category: "compute", region: "us-east-1", health: "all")
+    get resources_path(environment_id: env.id, category: "compute", region: "us-east-1")
     expect(response).to have_http_status(:ok)
     doc = Nokogiri::HTML(response.body)
-    token_text = doc.at_css(".active-filter-tokens").text
-    expect(token_text).to include("Category:", "Compute", "Region:", "us-east-1", "Clear filters")
-    expect(doc.at_css(".save-group-popover-panel form")).not_to be_nil
+    expect(doc.at_css(".active-filter-tokens").text).to include("Category:", "Compute", "Region:", "us-east-1", "Clear filters")
+    expect(doc.css(".inventory-group-options a").map(&:text).join(" ")).to include("East Compute Fleet")
+    expect(doc.css("thead th").map(&:text)).not_to include("Groups")
+    expect(doc.text).not_to include("Save as group")
 
-    post resource_groups_path, params: {
-      save_filtered_resources: "1",
-      category: "compute",
-      region: "us-east-1",
-      resource_group: { environment_id: env.id, name: "" }
-    }
-    expect(response).to redirect_to(resources_path(category: "compute", region: "us-east-1"))
-    expect(flash[:alert]).to include("Name can't be blank")
-
-    post resource_groups_path, params: {
-      save_filtered_resources: "1",
-      category: "compute",
-      region: "us-east-1",
-      resource_group: { environment_id: env.id, name: "East Compute Fleet", summary: "EC2 in us-east-1" }
-    }
-    saved = env.resource_groups.find_by!(name: "East Compute Fleet")
-    expect(response).to redirect_to(resources_path(environment_id: env.id, group_id: saved.id))
-    expect(saved.resources).to contain_exactly(ec2_east)
-
-    get resources_path(environment_id: env.id, group_id: saved.id)
+    get resources_path(environment_id: env.id, group_id: group.id)
     expect(response).to have_http_status(:ok)
     group_doc = Nokogiri::HTML(response.body)
     expect(group_doc.at_css(".active-filter-tokens").text).to include("Group:", "East Compute Fleet")
-    expect(group_doc.css(".inventory-group-options a").map(&:text).join(" ")).to include("East Compute Fleet")
+    expect(group_doc.css("tbody th[scope='row']").map(&:text)).to eq([ "Web East" ])
+  end
+
+  it "shows Refresh resources and New group demo buttons and prompts signed-in demo users to connect an account" do
+    load Rails.root.join("db/seeds.rb")
+    sign_in_via_oauth
+
+    get root_path
+    expect(response).to have_http_status(:ok)
+    doc = Nokogiri::HTML(response.body)
+    expect(doc.css("form[action='#{demo_prompt_path}'] button").map(&:text)).to include("Refresh resources", "+ New group")
+
+    post demo_prompt_path, params: { action_name: "scan", return_to: "dashboard" }
+    expect(response).to redirect_to(root_path)
+    follow_redirect!
+    expect(response.body).to include("Demo Mode is read-only. Connect an AWS account to refresh cloud resources.", "Connect Account")
   end
 end

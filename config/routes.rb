@@ -23,7 +23,7 @@ Rails.application.routes.draw do
   end
 
   resources :resource_groups, path: "groups", only: %i[new create edit update destroy]
-  resources :resource_group_memberships, path: "group_memberships", only: %i[create destroy]
+  post "demo_prompt", to: "demo_prompts#create", as: :demo_prompt
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.

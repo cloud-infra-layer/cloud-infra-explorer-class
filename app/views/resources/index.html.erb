@@ -113,6 +113,12 @@
               <% if user_signed_in? && !@demo_mode && @connected_environment %>
                 <%= link_to "+ New group", new_resource_group_path(environment_id: @connected_environment.id),
                       class: "filter-popover-option filter-popover-option--action" %>
+              <% elsif @demo_mode %>
+                <%= button_to "+ New group", demo_prompt_path,
+                      method: :post,
+                      params: @listing_filters.merge(action_name: "new_group", return_to: "resources"),
+                      class: "filter-popover-option filter-popover-option--action",
+                      form: { data: { turbo: false } } %>
               <% end %>
             </nav>
           </div>
@@ -163,33 +169,6 @@
           </nav>
         </div>
       </details>
-
-      <% if user_signed_in? && !@demo_mode && @connected_environment && @resources.any? && @selected_group.nil? %>
-        <details class="filter-popover filter-popover--right" data-action="toggle->filter-popovers#toggle">
-          <summary class="cost-chart-range filter-popover-trigger">Save as group</summary>
-          <div class="filter-popover-panel save-group-popover-panel">
-            <%= form_with scope: :resource_group, url: resource_groups_path, method: :post, class: "save-group-form", data: { turbo: false } do |group_form| %>
-              <%= group_form.hidden_field :environment_id, value: @connected_environment.id %>
-              <%= hidden_field_tag :save_filtered_resources, "1" %>
-              <% @listing_filters.except(:environment_id, :categories).each do |key, value| %>
-                <%= hidden_field_tag key, value %>
-              <% end %>
-              <% Array(@listing_filters[:categories]).each do |cat| %>
-                <%= hidden_field_tag "categories[]", cat %>
-              <% end %>
-              <div class="form-field">
-                <%= group_form.label :name, "Group name" %>
-                <%= group_form.text_field :name, required: true, placeholder: "e.g., Production Compute" %>
-              </div>
-              <div class="form-field">
-                <%= group_form.label :summary, "Summary (optional)" %>
-                <%= group_form.text_field :summary, placeholder: "Purpose or scope" %>
-              </div>
-              <%= group_form.submit "Save (#{pluralize(@resources.size, "resource")})", class: "refresh-button" %>
-            <% end %>
-          </div>
-        </details>
-      <% end %>
     </div>
   </div>
 
@@ -229,6 +208,17 @@
           <%= button_to "Delete group", resource_group_path(@selected_group), method: :delete,
                 class: "cost-chart-range cost-chart-range--danger",
                 form: { data: { turbo: false, turbo_confirm: "Delete resource group #{@selected_group.name}?" } } %>
+        <% elsif @demo_mode %>
+          <%= button_to "Edit group", demo_prompt_path,
+                method: :post,
+                params: @listing_filters.merge(action_name: "edit_group", return_to: "resources"),
+                class: "cost-chart-range",
+                form: { data: { turbo: false } } %>
+          <%= button_to "Delete group", demo_prompt_path,
+                method: :post,
+                params: @listing_filters.merge(action_name: "delete_group", return_to: "resources"),
+                class: "cost-chart-range cost-chart-range--danger",
+                form: { data: { turbo: false } } %>
         <% end %>
       </div>
     </div>
@@ -241,9 +231,7 @@
   <% else %>
     <%= render "table", resources: @resources,
         personalization_enabled: @personalization_enabled, listing_filters: @listing_filters,
-        health_by_resource_id: @health_by_resource_id,
-        environment_groups: @environment_groups,
-        can_manage_groups: user_signed_in? && !@demo_mode %>
+        health_by_resource_id: @health_by_resource_id %>
   <% end %>
   <% back_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
   <div class="inventory-footer-actions">

@@ -6,6 +6,7 @@ class ResourceGroupsController < ApplicationController
     return redirect_to(environments_path, alert: "Connect an AWS account before creating resource groups.") unless @environment
 
     @resource_group = @environment.resource_groups.build
+    load_group_resources
   end
 
   def create
@@ -13,40 +14,40 @@ class ResourceGroupsController < ApplicationController
     return redirect_to(environments_path, alert: "Connect an AWS account before creating resource groups.") unless @environment
 
     @resource_group = @environment.resource_groups.build(resource_group_params)
-    save_filtered = params[:save_filtered_resources] == "1"
-    matching_resources = save_filtered ? matching_filtered_resources(@environment) : []
+    member_ids = requested_resource_ids
 
     if @resource_group.valid?
       ActiveRecord::Base.transaction do
         @resource_group.save!
-        matching_resources.each do |resource|
-          @resource_group.resource_group_memberships.find_or_create_by!(resource: resource)
-        end
+        @resource_group.resource_ids = member_ids unless member_ids.nil?
       end
-      notice = if save_filtered
-        "Created group #{@resource_group.name} with #{helpers.pluralize(matching_resources.size, 'resource')}."
-      else
-        "Created group #{@resource_group.name}."
-      end
-      redirect_to resources_path(environment_id: @environment.id, group_id: @resource_group.id), notice: notice
-    elsif save_filtered
-      filters = sanitized_inventory_filters(selected_environment: @environment, live_environments: workspace_live_environments.to_a)
-      redirect_to resources_path(filters), alert: @resource_group.errors.full_messages.to_sentence
+      redirect_to resources_path(environment_id: @environment.id, group_id: @resource_group.id),
+        notice: "Created group #{@resource_group.name}."
     else
+      load_group_resources(selected_ids: member_ids)
       render :new, status: :unprocessable_entity
     end
   end
 
   def edit
     @environment = @resource_group.environment
+    load_group_resources
   end
 
   def update
     @environment = @resource_group.environment
-    if @resource_group.update(resource_group_params)
+    member_ids = requested_resource_ids
+    @resource_group.assign_attributes(resource_group_params)
+
+    if @resource_group.valid?
+      ActiveRecord::Base.transaction do
+        @resource_group.save!
+        @resource_group.resource_ids = member_ids unless member_ids.nil?
+      end
       redirect_to resources_path(environment_id: @environment.id, group_id: @resource_group.id),
         notice: "Updated group #{@resource_group.name}."
     else
+      load_group_resources(selected_ids: member_ids)
       render :edit, status: :unprocessable_entity
     end
   end
@@ -77,31 +78,20 @@ class ResourceGroupsController < ApplicationController
     params.require(:resource_group).permit(:name, :summary)
   end
 
-  def matching_filtered_resources(environment)
-    filters = sanitized_inventory_filters(
-      selected_environment: environment,
-      live_environments: workspace_live_environments.to_a
-    )
-    categories = if filters[:categories].present?
-      filters[:categories]
-    elsif filters[:category].present?
-      [ filters[:category] ]
-    else
-      Resource::CATEGORIES.keys
-    end
-    scoped_group_id = filters[:group_id].present? ? environment.resource_groups.find_by(id: filters[:group_id])&.id : nil
+  def load_group_resources(selected_ids: nil)
+    @available_resources = @environment.resources.where(provider: "aws").order(:name, :resource_id).to_a
+    @selected_resource_ids = selected_ids.nil? ? @resource_group.resource_ids : selected_ids
+  end
 
-    resources, = FilteredResourcesQuery.new(
-      environment: environment,
-      service: filters[:service],
-      categories: categories,
-      region: filters[:region],
-      group_id: scoped_group_id,
-      query: filters[:q],
-      visibility: filters[:visibility] || "all",
-      pinned_only: filters[:pinned] == "1",
-      health: filters[:health] || "all"
-    ).call
-    resources
+  def requested_resource_ids
+    return nil unless params[:resource_group]&.key?(:resource_ids)
+
+    raw_ids = Array(params.dig(:resource_group, :resource_ids)).reject(&:blank?).map(&:to_i).uniq
+    return [] if raw_ids.empty?
+
+    allowed_ids = @environment.resources.where(provider: "aws", id: raw_ids).pluck(:id)
+    raise ActiveRecord::RecordNotFound if allowed_ids.size != raw_ids.size
+
+    allowed_ids
   end
 end

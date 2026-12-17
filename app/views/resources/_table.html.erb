@@ -8,7 +8,6 @@
         <th scope="col">Service</th>
         <th scope="col">Region</th>
         <th scope="col">Health</th>
-        <th scope="col">Groups</th>
         <th scope="col">Metadata</th>
         <% if personalization_enabled %>
           <th scope="col">Actions</th>
@@ -16,17 +15,12 @@
       </tr>
     </thead>
     <tbody>
-      <% environment_groups = Array(local_assigns[:environment_groups]) %>
-      <% can_manage_groups = !!local_assigns[:can_manage_groups] %>
       <% resources.each do |resource| %>
         <% pinned = resource_pinned?(resource)
            hidden = resource_hidden?(resource)
            health = local_assigns[:health_by_resource_id]&.dig(resource.id) || { severity: "healthy", label: "Healthy", reason: nil }
            summary_text = resource_inline_summary(resource)
            console_href = safe_console_url(resource)
-           memberships = resource.resource_group_memberships.sort_by { |m| [ m.resource_group&.name.to_s.downcase, m.id ] }
-           assigned_group_ids = memberships.map(&:resource_group_id)
-           available_groups = environment_groups.reject { |group| assigned_group_ids.include?(group.id) }
            row_classes = [ "resource-row" ]
            row_classes << "resource-row--pinned" if pinned
            row_classes << "resource-row--hidden" if hidden
@@ -48,47 +42,6 @@
                 </summary>
                 <p class="health-details-body"><%= health[:reason] %></p>
               </details>
-            <% end %>
-          </td>
-          <td class="resource-groups-cell">
-            <% if memberships.any? || (can_manage_groups && available_groups.any?) %>
-              <div class="group-tag-list">
-                <% memberships.each do |membership| %>
-                  <% group = membership.resource_group %>
-                  <% next unless group %>
-                  <span class="group-tag-item">
-                    <%= link_to group.name, resources_path(listing_filters.merge(group_id: group.id)), class: "group-tag-link" %>
-                    <% if can_manage_groups %>
-                      <%= button_to "×", resource_group_membership_path(membership), method: :delete,
-                            params: listing_filters,
-                            class: "group-tag-remove",
-                            form: { data: { turbo: false } },
-                            aria: { label: "Remove #{resource.name} from #{group.name}" } %>
-                    <% end %>
-                  </span>
-                <% end %>
-
-                <% if can_manage_groups && available_groups.any? %>
-                  <details class="group-assign-details">
-                    <summary class="cost-chart-range group-assign-toggle">+ Group</summary>
-                    <%= form_with url: resource_group_memberships_path, method: :post, class: "group-assign-form", data: { turbo: false } do %>
-                      <%= hidden_field_tag :resource_id, resource.id %>
-                      <% listing_filters.except(:categories).each do |key, value| %>
-                        <%= hidden_field_tag key, value %>
-                      <% end %>
-                      <% Array(listing_filters[:categories]).each do |cat| %>
-                        <%= hidden_field_tag "categories[]", cat %>
-                      <% end %>
-                      <%= select_tag :resource_group_id,
-                            options_from_collection_for_select(available_groups, :id, :name),
-                            aria: { label: "Select group for #{resource.name}" } %>
-                      <%= submit_tag "Add", class: "cost-chart-range" %>
-                    <% end %>
-                  </details>
-                <% end %>
-              </div>
-            <% else %>
-              <span class="muted-dash">—</span>
             <% end %>
           </td>
           <td class="resource-details-cell">

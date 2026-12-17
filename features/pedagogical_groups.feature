@@ -14,33 +14,24 @@ Feature: Enterprise resource groups and inventory filtering
     And the resource results should include "demo-app-db"
     And the resource results should include "Demo application assets"
     And the resource results should not include "Demo staging server"
-    And I should not see group editing controls
+    When I click the "Edit group" button
+    Then I should see the demo prompt "Demo Mode is read-only. Sign in and connect an AWS account to edit resource groups." with action "Sign in"
 
-  Scenario: Signed-in user creates a custom group, tags a resource in inventory, and removes it
+  Scenario: Signed-in user creates a custom group and adds or removes resources on the edit page
     Given the application has an empty resource inventory
     And the application contains an EC2 instance named "checkout-api"
+    And the application contains an S3 bucket named "checkout-assets"
     When I visit the dashboard
     And I create a group named "Checkout Service" with summary "Handles customer orders"
-    And I click "Show all"
-    And I tag "checkout-api" with group "Checkout Service"
-    Then I should see group tag "Checkout Service" on "checkout-api"
+    Then I should see "No resources match the current filters."
+    When I edit the group to select "checkout-api"
+    Then the resource results should include "checkout-api"
+    And the resource results should not include "checkout-assets"
     When I visit the dashboard
     Then I should see a stack card for "Checkout Service"
     When I open the stack "Checkout Service"
-    Then the resource results should include "checkout-api"
-    When I remove group tag "Checkout Service" from "checkout-api"
+    And I edit the group to unselect "checkout-api"
     Then I should see "No resources match the current filters."
     When I delete the group
     Then I should see "Deleted group Checkout Service."
     And the resource results should include "checkout-api"
-
-  Scenario: Signed-in user saves filtered inventory results as a new group
-    Given the application has an empty resource inventory
-    And the application contains an EC2 instance named "web-node"
-    And the application contains an S3 bucket named "logs-bucket"
-    When I visit the resource listing
-    And I filter by "Compute"
-    And I save the filtered resources as group "Compute Fleet"
-    Then I should see "Created group Compute Fleet with 1 resource."
-    And the resource results should include "web-node"
-    And the resource results should not include "logs-bucket"

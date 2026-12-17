@@ -7,6 +7,8 @@
   <%= render "form",
         resource_group: @resource_group,
         environment: @environment,
+        available_resources: @available_resources,
+        selected_resource_ids: @selected_resource_ids,
         submit_label: "Save group",
         cancel_path: resources_path(environment_id: @environment.id, group_id: @resource_group.id) %>
 </section>
