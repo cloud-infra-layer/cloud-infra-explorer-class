@@ -13,9 +13,25 @@ class ResourceGroupsController < ApplicationController
     return redirect_to(environments_path, alert: "Connect an AWS account before creating resource groups.") unless @environment
 
     @resource_group = @environment.resource_groups.build(resource_group_params)
-    if @resource_group.save
-      redirect_to resources_path(environment_id: @environment.id, group_id: @resource_group.id),
-        notice: "Created group #{@resource_group.name}."
+    save_filtered = params[:save_filtered_resources] == "1"
+    matching_resources = save_filtered ? matching_filtered_resources(@environment) : []
+
+    if @resource_group.valid?
+      ActiveRecord::Base.transaction do
+        @resource_group.save!
+        matching_resources.each do |resource|
+          @resource_group.resource_group_memberships.find_or_create_by!(resource: resource)
+        end
+      end
+      notice = if save_filtered
+        "Created group #{@resource_group.name} with #{helpers.pluralize(matching_resources.size, 'resource')}."
+      else
+        "Created group #{@resource_group.name}."
+      end
+      redirect_to resources_path(environment_id: @environment.id, group_id: @resource_group.id), notice: notice
+    elsif save_filtered
+      filters = sanitized_inventory_filters(selected_environment: @environment, live_environments: workspace_live_environments.to_a)
+      redirect_to resources_path(filters), alert: @resource_group.errors.full_messages.to_sentence
     else
       render :new, status: :unprocessable_entity
     end
@@ -59,5 +75,33 @@ class ResourceGroupsController < ApplicationController
 
   def resource_group_params
     params.require(:resource_group).permit(:name, :summary)
+  end
+
+  def matching_filtered_resources(environment)
+    filters = sanitized_inventory_filters(
+      selected_environment: environment,
+      live_environments: workspace_live_environments.to_a
+    )
+    categories = if filters[:categories].present?
+      filters[:categories]
+    elsif filters[:category].present?
+      [ filters[:category] ]
+    else
+      Resource::CATEGORIES.keys
+    end
+    scoped_group_id = filters[:group_id].present? ? environment.resource_groups.find_by(id: filters[:group_id])&.id : nil
+
+    resources, = FilteredResourcesQuery.new(
+      environment: environment,
+      service: filters[:service],
+      categories: categories,
+      region: filters[:region],
+      group_id: scoped_group_id,
+      query: filters[:q],
+      visibility: filters[:visibility] || "all",
+      pinned_only: filters[:pinned] == "1",
+      health: filters[:health] || "all"
+    ).call
+    resources
   end
 end

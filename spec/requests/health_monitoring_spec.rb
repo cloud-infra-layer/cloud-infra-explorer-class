@@ -41,7 +41,7 @@ RSpec.describe "System health signals and inventory filtering", type: :request d
     expect(response).to have_http_status(:ok)
     doc = Nokogiri::HTML(response.body)
     expect(doc.css("nav.inventory-health-filters")).to be_empty
-    expect(doc.at_css(".active-filter-note").text).to include("Showing at-risk resources")
+    expect(doc.at_css(".active-filter-tokens").text).to include("Health:", "At risk")
     expect(doc.css("tbody th[scope='row']").map(&:text)).to eq([ "Unsafe Console Box" ])
     expect(doc.css("a.console-link")).to be_empty
     expect(doc.at_css("form.inventory-search input[name='health']")["value"]).to eq("at_risk")

@@ -68,3 +68,10 @@ When("I delete the group") do
     click_button "Delete group"
   end
 end
+
+When("I save the filtered resources as group {string}") do |name|
+  within(".save-group-popover-panel", visible: :all) do
+    find("input[name='resource_group[name]']", visible: :all).set(name)
+    find("input[type='submit']", visible: :all).click
+  end
+end

@@ -200,4 +200,83 @@ module ResourcesHelper
       base
     end
   end
+
+  def active_inventory_filter_tokens(
+    listing_filters:,
+    selected_categories:,
+    category_filter_active:,
+    service:,
+    selected_group:,
+    selected_region:,
+    selected_health:,
+    visibility:,
+    pinned_only:
+  )
+    tokens = []
+    if selected_group
+      tokens << {
+        dimension: "Group",
+        label: selected_group.name,
+        remove_params: listing_filters.except(:group_id),
+        aria_label: "Remove Group #{selected_group.name} filter"
+      }
+    end
+    if service.present?
+      tokens << {
+        dimension: "Service",
+        label: service_label(service),
+        remove_params: listing_filters.except(:service),
+        aria_label: "Remove Service #{service_label(service)} filter"
+      }
+    elsif category_filter_active
+      selected_categories.each do |cat|
+        remaining = selected_categories - [ cat ]
+        next_params = listing_filters.except(:category, :categories)
+        if remaining.size == 1
+          next_params = next_params.merge(category: remaining.first)
+        elsif remaining.size > 1
+          next_params = next_params.merge(categories: remaining)
+        end
+        tokens << {
+          dimension: "Category",
+          label: category_label(cat),
+          remove_params: next_params,
+          aria_label: "Remove Category #{category_label(cat)} filter"
+        }
+      end
+    end
+    if selected_region.present?
+      tokens << {
+        dimension: "Region",
+        label: selected_region,
+        remove_params: listing_filters.except(:region),
+        aria_label: "Remove Region #{selected_region} filter"
+      }
+    end
+    if selected_health == "at_risk"
+      tokens << {
+        dimension: "Health",
+        label: "At risk",
+        remove_params: listing_filters.except(:health),
+        aria_label: "Remove Health At risk filter"
+      }
+    end
+    if visibility != "all"
+      tokens << {
+        dimension: "Visibility",
+        label: visibility.capitalize,
+        remove_params: listing_filters.except(:visibility),
+        aria_label: "Remove Visibility #{visibility} filter"
+      }
+    end
+    if pinned_only
+      tokens << {
+        dimension: "Pinned",
+        label: "Only pinned",
+        remove_params: listing_filters.except(:pinned),
+        aria_label: "Remove Pinned filter"
+      }
+    end
+    tokens
+  end
 end

@@ -169,4 +169,44 @@ RSpec.describe "Resource groups and inventory tags", type: :request do
     }.to change(ResourceGroup, :count).by(-1)
     expect(response).to redirect_to(resources_path(environment_id: env.id))
   end
+
+  it "renders unified filter tokens, switches groups in inventory, and saves filtered results as a group" do
+    auth = sign_in_via_oauth
+    env = auth.fetch(:workspace).environments.create!(name: "Token Bar Env", provider: "aws", region: "us-east-1")
+    ec2_east = env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-e1", name: "Web East", region: "us-east-1", metadata: { state: "running" })
+    env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-w1", name: "Web West", region: "us-west-2", metadata: { state: "running" })
+    env.resources.create!(provider: "aws", service: "s3", resource_id: "b-e1", name: "Bucket East", region: "us-east-1", metadata: {})
+
+    get resources_path(environment_id: env.id, category: "compute", region: "us-east-1", health: "all")
+    expect(response).to have_http_status(:ok)
+    doc = Nokogiri::HTML(response.body)
+    token_text = doc.at_css(".active-filter-tokens").text
+    expect(token_text).to include("Category:", "Compute", "Region:", "us-east-1", "Clear filters")
+    expect(doc.at_css(".save-group-popover-panel form")).not_to be_nil
+
+    post resource_groups_path, params: {
+      save_filtered_resources: "1",
+      category: "compute",
+      region: "us-east-1",
+      resource_group: { environment_id: env.id, name: "" }
+    }
+    expect(response).to redirect_to(resources_path(category: "compute", region: "us-east-1"))
+    expect(flash[:alert]).to include("Name can't be blank")
+
+    post resource_groups_path, params: {
+      save_filtered_resources: "1",
+      category: "compute",
+      region: "us-east-1",
+      resource_group: { environment_id: env.id, name: "East Compute Fleet", summary: "EC2 in us-east-1" }
+    }
+    saved = env.resource_groups.find_by!(name: "East Compute Fleet")
+    expect(response).to redirect_to(resources_path(environment_id: env.id, group_id: saved.id))
+    expect(saved.resources).to contain_exactly(ec2_east)
+
+    get resources_path(environment_id: env.id, group_id: saved.id)
+    expect(response).to have_http_status(:ok)
+    group_doc = Nokogiri::HTML(response.body)
+    expect(group_doc.at_css(".active-filter-tokens").text).to include("Group:", "East Compute Fleet")
+    expect(group_doc.css(".inventory-group-options a").map(&:text).join(" ")).to include("East Compute Fleet")
+  end
 end

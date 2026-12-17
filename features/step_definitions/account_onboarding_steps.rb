@@ -129,5 +129,5 @@ When("I connect the AWS account {string} with role {string}") do |name, role_arn
 end
 
 When("I filter inventory by region {string}") do |region|
-  within(".inventory-regions") { click_link region }
+  find(".inventory-regions a", text: region, visible: :all).click
 end

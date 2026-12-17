@@ -33,3 +33,14 @@ Feature: Enterprise resource groups and inventory filtering
     When I delete the group
     Then I should see "Deleted group Checkout Service."
     And the resource results should include "checkout-api"
+
+  Scenario: Signed-in user saves filtered inventory results as a new group
+    Given the application has an empty resource inventory
+    And the application contains an EC2 instance named "web-node"
+    And the application contains an S3 bucket named "logs-bucket"
+    When I visit the resource listing
+    And I filter by "Compute"
+    And I save the filtered resources as group "Compute Fleet"
+    Then I should see "Created group Compute Fleet with 1 resource."
+    And the resource results should include "web-node"
+    And the resource results should not include "logs-bucket"

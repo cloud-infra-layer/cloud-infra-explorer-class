@@ -35,6 +35,11 @@ class ResourcesController < ApplicationController
     @page_title = "Inventory"
 
     @environment_groups = @connected_environment ? @connected_environment.resource_groups.order(:name, :id).to_a : []
+    @group_member_counts = if @environment_groups.any?
+      ResourceGroupMembership.where(resource_group_id: @environment_groups.map(&:id)).group(:resource_group_id).count
+    else
+      {}
+    end
     @selected_group = if params[:group_id].present?
       raise ActiveRecord::RecordNotFound unless @connected_environment
 
@@ -45,40 +50,20 @@ class ResourcesController < ApplicationController
     @available_regions = base_scope.where.not(region: [ nil, "" ]).distinct.order(:region).pluck(:region)
     @listing_filters = listing_filters
 
-    @resources = base_scope
-    if @selected_group
-      @resources = @resources.joins(:resource_group_memberships)
-        .where(resource_group_memberships: { resource_group_id: @selected_group.id })
-    end
-    if @service.present?
-      @resources = @resources.where(service: @service)
-    else
-      services = @selected_categories.flat_map { |key| Resource.services_for_category(key) }
-      @resources = @resources.where(service: services)
-    end
-
-    @resources = @resources.where(region: @selected_region) if @selected_region.present?
-    if @demo_mode
-      pinned_ids = demo_pinned_ids
-      hidden_ids = demo_hidden_ids
-      @resources = exclude_demo_hidden(@resources) if @visibility == "visible"
-      @resources = (hidden_ids.any? ? @resources.where(id: hidden_ids) : @resources.none) if @visibility == "hidden"
-      @resources = (pinned_ids.any? ? @resources.where(id: pinned_ids) : @resources.none) if @pinned_only
-      @resources = @resources.includes(:environment, :resource_group_memberships, :resource_groups).search(@query).to_a.sort_by do |resource|
-        [ pinned_ids.include?(resource.id) ? 0 : 1, resource.name.to_s.downcase, resource.resource_id.to_s ]
-      end
-    else
-      @resources = @resources.visible if @visibility == "visible"
-      @resources = @resources.hidden if @visibility == "hidden"
-      @resources = @resources.where(pinned: true) if @pinned_only
-      @resources = @resources.includes(:environment, :resource_group_memberships, :resource_groups).search(@query).pinned_first
-    end
-
-    @resources = @resources.to_a
-    @health_by_resource_id = HealthEvaluator.evaluate_resources(@resources)
-    if @selected_health == "at_risk"
-      @resources = @resources.select { |resource| @health_by_resource_id.dig(resource.id, :severity) != "healthy" }
-    end
+    @resources, @health_by_resource_id = FilteredResourcesQuery.new(
+      environment: @connected_environment,
+      service: @service,
+      categories: @selected_categories,
+      region: @selected_region,
+      group_id: @selected_group&.id,
+      query: @query,
+      visibility: @visibility,
+      pinned_only: @pinned_only,
+      health: @selected_health,
+      demo_mode: @demo_mode,
+      demo_pinned_ids: demo_pinned_ids,
+      demo_hidden_ids: demo_hidden_ids
+    ).call
     @group_cost_summary = ResourceGroup.member_cost_summary(@resources) if @selected_group
   end
 

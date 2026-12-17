@@ -250,16 +250,21 @@
   </section>
 <% end %>
 
-<div class="category-grid">
-  <% Resource::CATEGORIES.each do |key, config| %>
-    <% insight = @category_insights.fetch(key) %>
-    <%= render "home/category_card",
-        path: resources_path(env_query.merge(category: key)),
-        category_key: key,
-        name: config.fetch(:label),
-        description: config.fetch(:description),
-        count: insight.fetch(:count),
-        permission_denied: insight.fetch(:permission_denied),
-        insight: insight.fetch(:insight) %>
-  <% end %>
-</div>
+<section class="content-panel categories-panel" aria-label="Service categories">
+  <div class="health-panel-header">
+    <h2 class="health-panel-title">Service Categories</h2>
+  </div>
+  <div class="category-grid">
+    <% Resource::CATEGORIES.each do |key, config| %>
+      <% insight = @category_insights.fetch(key) %>
+      <%= render "home/category_card",
+          path: resources_path(env_query.merge(category: key)),
+          category_key: key,
+          name: config.fetch(:label),
+          description: config.fetch(:description),
+          count: insight.fetch(:count),
+          permission_denied: insight.fetch(:permission_denied),
+          insight: insight.fetch(:insight) %>
+    <% end %>
+  </div>
+</section>
