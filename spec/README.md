@@ -5,10 +5,11 @@ coverage. The existing `test/` Minitest suite remains supplementary regression
 coverage and is not removed. Maintain both suites where they cover shared behavior.
 Cucumber scenarios in `features/` provide additional acceptance coverage.
 
-RSpec now includes counterparts for AWS adapter discovery, ScanCoordinator,
-and manual scan requests, alongside inventory and personalization coverage.
-This is behavior coverage, not a claim of complete line coverage or exact parity
-with every Minitest case. Test execution and CI results must be verified separately.
+RSpec covers AWS adapter discovery, ScanCoordinator, manual scan requests,
+inventory and personalization, guest and OAuth sessions, health monitoring,
+and resource groups. The suites do not claim exact parity with every Minitest
+case. SimpleCov measures combined coverage across the three non-system suites;
+test execution and current CI results must still be verified separately.
 
 ## Setup and local execution
 
@@ -139,20 +140,40 @@ form encoding cannot turn invalid input into an absent parameter with defaults.
 
 ## Remaining coverage and CI
 
-Existing Minitest tests remain unchanged as supplementary coverage. This audit
-closes the three identified service/request gaps, not every possible coverage gap:
-for example, standalone Environment validation and the verification CLI still have
-Minitest coverage without dedicated RSpec files. No line/branch percentage has been
-measured. Existing Cucumber scenarios cover basic browsing; the completed curation UI will need
-acceptance coverage for pin/hide/restore journeys. Backend request tests do not
-establish that those controls are available to users. Rails system-test jobs are
-configured, but `test/system/` currently contains no test cases.
+Minitest remains supplementary regression coverage; not every behavior has a
+dedicated RSpec counterpart. Cucumber covers inventory browsing and filtering,
+pin/unpin and hide/restore, guest access and OAuth onboarding, Cost Explorer,
+health monitoring, guest and live resource group CRUD, and manual scan success
+and failure. Guest session isolation and simulated scans also have request
+coverage. Additional browser-level checks for guest personalization, simulated
+refreshes, and combined filters would extend acceptance coverage.
 
-GitHub Actions runs RSpec, Minitest, and Cucumber on pull requests and pushes to
-`main`. `bin/ci` also runs all three suites, alongside style/security checks and
-seed verification. CI tests use synthetic data and stubbed AWS responses; live
-sandbox verification is separate and uses authorized read-only credentials.
-Check the current commit's CI results before claiming that its tests pass.
+Rails system tests exercise manual scan loading-state feedback and
+duplicate-submission prevention at desktop and mobile viewport sizes. RackTest
+feature and acceptance tests do not independently establish JavaScript behavior
+or visual layout.
+
+GitHub Actions runs RSpec, Minitest, Cucumber, system tests, lint and security
+checks on pull requests and pushes to `main`. `bin/ci` runs the three non-system
+suites alongside style/security checks and seed verification. CI uses synthetic
+data and stubbed AWS responses; live sandbox verification is separate and uses
+authorized read-only credentials.
+
+### Project launch CI baseline
+
+[GitHub Actions CI run #193](https://github.com/cloud-infra-layer/cloud-infra-explorer-class/actions/runs/49968077014)
+passed for commit `170d262`, with the following results:
+
+| Suite or check | Result |
+|---|---|
+| RSpec | 322 examples, 0 failures |
+| Minitest | 150 runs, 1,672 assertions, 0 failures or errors |
+| Cucumber | 29 scenarios and 249 steps, all passed |
+| Merged SimpleCov line coverage | 93.05% (91.00% project minimum) |
+| Rails system tests, lint and security checks | Passed |
+
+This is a point-in-time result for the linked commit, not a claim that later commits
+have passed. The coverage percentage combines the three non-system suites.
 
 ## SimpleCov merged coverage
 
@@ -163,5 +184,6 @@ merges all three suites into `coverage/index.html` and `coverage/.last_run.json`
 Minimum coverage thresholds are intentionally omitted from `.simplecov` so
 individual suite runs do not fail before all suites merge; the CI `test` job
 uploads the merged `coverage/` report artifact and enforces the merged line
-coverage floor (`ENFORCE_COVERAGE=true`) against `coverage/.last_run.json` after
-all three suites finish.
+coverage floor (`COVERAGE_MINIMUM_LINE=91.0`, `ENFORCE_COVERAGE=true`) against
+`coverage/.last_run.json` after all three suites finish. Branch coverage is also
+enabled; the enforced threshold applies to merged line coverage only.

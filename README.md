@@ -14,18 +14,20 @@ The project is being developed by a four-person team for Columbia University's C
 > Open the live URL directly as a guest to enter the seeded, read-only
 > `Sample Environment` in Demo Mode: inspect **System Health**,
 > explore **Resource Groups**, review **Cost Explorer** spend trends,
-> and search, filter, or session-curate inventory. Sign in with **Google** or
-> **GitHub** OAuth when you are ready to create custom resource groups or open **Cloud
-> Accounts** (`Connect Account`) to link an AWS account via a read-only
-> cross-account IAM role (`sts:AssumeRole` + `ExternalId`). Automated RSpec,
-> Minitest, Cucumber, and system suites cover all workflows with stubbed/mocked
-> AWS clients.
+> search and filter inventory, pin/hide resources, create or edit resource groups,
+> and simulate a refresh. Demo changes are isolated to the browser session and
+> never modify the shared seed data or AWS. Sign in with **Google** or **GitHub**
+> OAuth to open **Cloud Accounts** (`Connect Account`) and link an AWS account
+> via a read-only cross-account IAM role (`sts:AssumeRole` + `ExternalId`).
+> Connected accounts support persistent workspace-scoped groups and curation.
+> Automated tests use synthetic data and stubbed/mocked AWS clients.
 
 ### What to try on Heroku
 
 1. Open the deployment link above—no login required—to land directly on **Overview** in **Demo Mode** (`Sample Environment`).
-2. Review **System Health** (click **View at-risk resources** to jump to filtered Inventory), open any **Resource Groups** card (e.g., `3-Tier Web Application`, `GenAI Inference Lab`) to see role-ordered members and architecture notes, try the **Cost Explorer** time ranges, and test search and session-scoped pin/hide in **Inventory**.
-3. Sign in with **Google** or **GitHub** to unlock workspace-scoped custom resource groups and **Cloud Accounts**, then create a read-only IAM role in your AWS account using the displayed **Account ID**, **External ID**, and read-only policy (and activate **IAM user and role access to Billing information** + open **Cost Explorer** once), and submit the Role ARN to run an async multi-region and Cost Explorer scan.
+2. Review **System Health** (click **View at-risk resources** to jump to filtered Inventory), open a **Resource Groups** card (e.g., `3-Tier Web Application`, `GenAI Inference Lab`) to inspect its members, summary, estimated costs, and risks, and try the **Cost Explorer** time ranges.
+3. In **Inventory**, combine filters and test session-scoped pin/unpin and hide/restore. Create, edit, or delete a demo group, simulate a refresh on **Overview**, or open a sample resource's AWS Console prompt. None of these actions changes AWS infrastructure.
+4. Sign in with **Google** or **GitHub** to open **Cloud Accounts**, then create a read-only IAM role in your AWS account using the displayed **Account ID**, **External ID**, and read-only policy (and activate **IAM user and role access to Billing information** + open **Cost Explorer** once), and submit the Role ARN to run an async multi-region and Cost Explorer scan. Connected accounts support persistent workspace-scoped custom resource groups.
 
 ## Project Overview
 
@@ -40,13 +42,13 @@ shared team view, not individual user accounts, and do not change resources in A
 |---|---|
 | Guest Demo Mode & OAuth workspaces | Unauthenticated visitors land on `Sample Environment`; Google and GitHub OAuth (`User`, `UserIdentity`, `Workspace`) scope live accounts and shared curation |
 | System Health & Risk Signals | PostgreSQL-only `HealthEvaluator` flags cost MoM acceleration, high/idle/stopped EC2, Single-AZ/degraded RDS, and live partial/failed scans with `health=at_risk` inventory filtering |
-| Resource Groups | Role-ordered `ResourceGroup` groups (`Application`, `Service Pipeline`, `Reference Architecture`) with architecture notes, member-only health rollups, member cost estimates, and workspace-scoped live CRUD |
+| Resource Groups | Named, environment-scoped groups with optional summaries, checkbox-based member selection, inventory filtering, member health rollups and estimated costs; session-only CRUD in Demo Mode and persistent workspace-scoped CRUD for connected accounts |
 | Connect live AWS accounts | Cross-account `sts:AssumeRole` + `ExternalId` verification, automatic enabled-region discovery, and `"Sample Environment"` Demo Mode fallback |
 | Browse multi-service inventory by category | Account-wide Overview cards and `/resources` Inventory for Compute, Storage, Database, and AI / ML (EC2, S3, RDS, Bedrock) with inline summaries and HTTPS console links |
 | Cost Explorer on Overview | Account-scoped monthly spend insights (MoM/YoY) and multi-service chart with time ranges, synced via `CostSync`, plus `cost_access_denied` Billing IAM guidance |
-| Search & filter inventory | Search by name/service/ID with multi-select category chips, region filter, health (`all`/`at_risk`), visibility (`all`/`visible`/`hidden`), and pinned filters |
+| Search & filter inventory | Unified filter bar with search by name/service/ID, multi-select categories, group, region, health (`all`/`at_risk`), and visibility/pinned filters, with removable active filter tokens |
 | Shared pin/unpin and hide/restore | Feature-flagged UI; workspace-scoped in PostgreSQL (session-scoped in Demo Mode); pinned rows sort first without changing AWS |
-| Async refresh & reconciliation | `ScansController` → `EnvironmentScanJob` (`Solid Queue`) → `ScanCoordinator` → `CloudProvider::Adapter` → `ResourceSync` / `CostSync` |
+| Async refresh & reconciliation | `ScansController` → `EnvironmentScanJob` (`Solid Queue`) → `ScanCoordinator` → `CloudProvider::Adapter` → `ResourceSync` / `CostSync`; Demo Mode simulates refresh feedback without calling AWS |
 
 **Team sandbox region:** `us-east-2` (US East, Ohio), where the team's AWS test sandbox is permitted by SCP. After verifying a connected IAM role via STS (`AWS_REGION` / `us-east-1`), the adapter discovers enabled AWS regions via `ec2:DescribeRegions`, scans regional services concurrently across them (tolerating region-scoped SCP denials when a service succeeds in at least one region), and runs account-wide `s3:ListAllMyBuckets` against an accessible region.
 
@@ -134,7 +136,7 @@ gem install bundler
 
 ### 2. Clone the repository
 
-Clone the public project:
+Clone the project repository:
 
 ```bash
 mkdir -p ~/GitHub
@@ -191,7 +193,7 @@ bin/rails db:prepare
 bin/rails db:seed
 ```
 
-`db:prepare` creates the local database and loads the schema. `db:seed` loads fictional `us-east-1` resources, monthly spend snapshots (including the Nov 2026 `Amazon Bedrock` spend trend), and 3 seeded `ResourceGroup` saved views into the read-only `Sample Environment` for Demo Mode (no AWS credentials required; rerunning seeds is idempotent while keeping Demo Mode pin/hide changes isolated to each user's HTTP session).
+`db:prepare` creates the local database and loads the schema. `db:seed` loads fictional `us-east-1` resources, monthly spend snapshots (including the Nov 2026 `Amazon Bedrock` spend trend), and 3 seeded `ResourceGroup` saved views into the read-only `Sample Environment` for Demo Mode (no AWS credentials required; rerunning seeds is idempotent while keeping Demo Mode pin/hide, group changes, and simulated refresh state isolated to each user's HTTP session).
 
 ### 6. Configure OAuth and AWS (Optional for Live Accounts)
 
@@ -229,7 +231,14 @@ Missing feature flags return `404` and hide the corresponding controls. Rails CS
 
 ### 7. Start the application
 
-Export any required variables (for example, local OAuth app keys pointing to `http://localhost:3000/auth/google_oauth2/callback` and `http://localhost:3000/auth/github/callback`, plus your internal IAM user keys and feature flags if testing live scans), then start Rails:
+For guest-only evaluation after seeding, enable personalization and start Rails without OAuth or AWS credentials:
+
+```bash
+export ENABLE_RESOURCE_PERSONALIZATION="true"
+bin/rails server
+```
+
+For optional live-account evaluation, configure local OAuth app keys (callback URLs `http://localhost:3000/auth/google_oauth2/callback` and `http://localhost:3000/auth/github/callback`), internal IAM user credentials and the following flags before starting Rails:
 
 ```bash
 export GOOGLE_CLIENT_ID="your-google-client-id"
@@ -262,9 +271,10 @@ Cucumber describes acceptance scenarios. All suites run without live AWS credent
 RSpec covers inventory models and services, search and personalization, adapter
 discovery, ScanCoordinator orchestration, and manual scan requests. Adapter specs
 use stubbed SDK clients; coordinator and request specs exercise persistence with
-synthetic discovery responses. The suites are not exactly equivalent, and no
-line-coverage percentage is claimed. See the coverage map and rubric audit in
-[spec/README.md](spec/README.md), and verify results for the submitted commit.
+synthetic discovery responses. SimpleCov measures combined line coverage across
+RSpec, Minitest, and Cucumber; this is not an RSpec-only percentage. See the
+coverage map, latest recorded CI results, and limitations in
+[spec/README.md](spec/README.md). Verify CI for the submitted commit.
 
 Prepare the test database, then run suites sequentially:
 
@@ -325,6 +335,22 @@ bin/ci
 ```
 
 GitHub Actions runs Rails tests, RSpec, Cucumber, system tests, lint, and security checks on pull requests and pushes to `main`. See [RSpec setup and coverage](spec/README.md) for the current coverage boundaries.
+
+### Project launch CI baseline
+
+[GitHub Actions CI run #193](https://github.com/cloud-infra-layer/cloud-infra-explorer-class/actions/runs/49968077014)
+passed for commit `170d262`, with the following results:
+
+| Suite or check | Result |
+|---|---|
+| RSpec | 322 examples, 0 failures |
+| Minitest | 150 runs, 1,672 assertions, 0 failures or errors |
+| Cucumber | 29 scenarios and 249 steps, all passed |
+| Merged SimpleCov line coverage | 93.05% (91.00% project minimum) |
+| Rails system tests, lint and security checks | Passed |
+
+This is a point-in-time result for the linked commit, not a claim that later commits
+have passed. The coverage percentage combines the three non-system suites.
 
 ## Git Workflow
 
