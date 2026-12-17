@@ -5,8 +5,8 @@ module GuestInventorySteps
   include ActiveSupport::Testing::TimeHelpers
 
   def shared_demo_snapshot
-    [Environment, Resource, ResourceGroup, ResourceGroupMembership, Scan, CostSnapshot].to_h do |model|
-      [model.name, model.order(:id).map(&:attributes)]
+    [ Environment, Resource, ResourceGroup, ResourceGroupMembership, Scan, CostSnapshot ].to_h do |model|
+      [ model.name, model.order(:id).map(&:attributes) ]
     end
   end
 
@@ -34,15 +34,15 @@ Before("@guest_inventory") do
   @guest_external_calls = []
   calls = @guest_external_calls
   @guest_guarded_methods = [
-    [CloudProvider::Adapter, :new],
-    [EnvironmentScanJob, :perform_later]
+    [ CloudProvider::Adapter, :new ],
+    [ EnvironmentScanJob, :perform_later ]
   ].map do |target, method_name|
     original = target.method(method_name)
     target.define_singleton_method(method_name) do |*args, **kwargs|
       calls << "#{target}.#{method_name}"
       raise "Guest scenarios must not invoke AWS discovery or enqueue live scans"
     end
-    [target, method_name, original]
+    [ target, method_name, original ]
   end
 end
 
