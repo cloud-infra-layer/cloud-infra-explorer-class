@@ -97,7 +97,8 @@ RSpec.describe "Resource personalization writes", type: :request do
 
   it "stores pin and hide state only in session when the workspace is in Demo Mode" do
     environment.destroy!
-    demo_env = Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    demo_env = Environment.demo.order(:id).first || Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    Resource.where(environment_id: demo_env.id).delete_all
     demo_web = demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo-web", name: "Alpha Web", metadata: {})
     demo_other = demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo-other", name: "Aaa Other", metadata: {})
 

@@ -2,7 +2,8 @@ require "rails_helper"
 
 RSpec.describe "Authentication and guest Demo Mode", type: :request do
   it "serves Demo Mode at root and inventory to unauthenticated guests without exposing live accounts" do
-    demo_env = Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    demo_env = Environment.demo.order(:id).first || Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    Resource.where(environment_id: demo_env.id).delete_all
     demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo-guest", name: "Demo web server", region: "us-east-1", metadata: { state: "running" })
     other_workspace = Workspace.create!(name: "Private Team")
     live_env = other_workspace.environments.create!(name: "Private Prod", provider: "aws", region: "us-east-2")
@@ -25,7 +26,8 @@ RSpec.describe "Authentication and guest Demo Mode", type: :request do
     previous = ENV["ENABLE_RESOURCE_PERSONALIZATION"]
     ENV["ENABLE_RESOURCE_PERSONALIZATION"] = "true"
 
-    demo_env = Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    demo_env = Environment.demo.order(:id).first || Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    Resource.where(environment_id: demo_env.id).delete_all
     demo_resource = demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo-pin", name: "Demo Box", region: "us-east-1", metadata: {})
     live_workspace = Workspace.create!(name: "Live Team")
     live_env = live_workspace.environments.create!(name: "Live Account", provider: "aws", region: "us-east-1")

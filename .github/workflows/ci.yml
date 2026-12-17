@@ -116,6 +116,20 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432
         run: bundle exec cucumber
 
+      - name: Enforce SimpleCov merged line coverage floor
+        env:
+          ENFORCE_COVERAGE: "true"
+          COVERAGE_MINIMUM_LINE: "91.0"
+        run: |
+          ruby -rjson -e '
+            abort("Missing coverage/.last_run.json") unless File.exist?("coverage/.last_run.json")
+            report = JSON.parse(File.read("coverage/.last_run.json"))
+            line = Float(report.dig("result", "line"))
+            minimum = Float(ENV.fetch("COVERAGE_MINIMUM_LINE"))
+            puts format("Merged SimpleCov line coverage: %.2f%% (minimum: %.2f%%)", line, minimum)
+            abort("Coverage #{line}% is below #{minimum}% floor") if ENV["ENFORCE_COVERAGE"] == "true" && line < minimum
+          '
+
       - name: Upload SimpleCov merged coverage report
         uses: actions/upload-artifact@v4
         if: always()

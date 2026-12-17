@@ -33,3 +33,13 @@ Feature: OAuth sign-in, AWS account onboarding, and account-wide scope
     And I filter inventory by region "us-east-2"
     Then the resource results should include "ohio-web"
     And the resource results should not include "virginia-bucket"
+
+  @manual_scan
+  Scenario: Cost Explorer access denial shows Billing IAM Access remediation steps
+    Given a Sample Environment exists
+    And AWS STS role verification will succeed for account "821058455060"
+    And AWS discovery succeeds while Cost Explorer denies access
+    When I visit the new AWS account page
+    And I connect the AWS account "Billing Check" with role "arn:aws:iam::821058455060:role/CloudInfraExplorerReadOnly"
+    Then I should see "No read access to Cost Explorer"
+    And I should see "IAM user and role access to Billing information"

@@ -156,5 +156,6 @@ SimpleCov is configured in `.simplecov` and loaded by `test/test_helper.rb`,
 merges all three suites into `coverage/index.html` and `coverage/.last_run.json`.
 Minimum coverage thresholds are intentionally omitted from `.simplecov` so
 individual suite runs do not fail before all suites merge; the CI `test` job
-uploads the merged `coverage/` report artifact (the merged floor check is
-deferred to Phase 6).
+uploads the merged `coverage/` report artifact and enforces the merged line
+coverage floor (`ENFORCE_COVERAGE=true`) against `coverage/.last_run.json` after
+all three suites finish.

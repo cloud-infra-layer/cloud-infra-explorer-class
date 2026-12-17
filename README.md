@@ -9,21 +9,23 @@ The project is being developed by a four-person team for Columbia University's C
 - **Live SaaS Deployment (Heroku):** https://cloud-infra-explorer-class-8dbdbc772bf8.herokuapp.com/
 - **GitHub Repository:** https://github.com/cloud-infra-layer/cloud-infra-explorer-class
 
-> **Evaluating the Deployed App (Demo Mode & Live AWS):**
-> Evaluating the product does **NOT** require an AWS account or AWS credentials.
-> Sign in with Google or GitHub OAuth to enter your workspace's seeded, read-only
-> `Sample Environment` in Demo Mode: browse category cards, inspect Cost Explorer
-> spend trends, and search or filter inventory. When you are ready to view live
-> infrastructure, open **Cloud Accounts** (`Connect Account`) to link an AWS
-> account via a read-only cross-account IAM role (`sts:AssumeRole` +
-> `ExternalId`). Automated RSpec, Minitest, Cucumber, and system suites cover all
-> workflows with stubbed/mocked AWS clients.
+> **Evaluating the Deployed App (Guest Demo Mode & Live AWS):**
+> Evaluating the product does **NOT** require signing in or an AWS account.
+> Open the live URL directly as a guest to enter the seeded, read-only
+> `Sample Environment` in Demo Mode: inspect **System Health & Risk Signals**,
+> explore **Stacks & Learning Groups**, review **Cost Explorer** spend trends,
+> and search, filter, or session-curate inventory. Sign in with **Google** or
+> **GitHub** OAuth when you are ready to build custom stacks or open **Cloud
+> Accounts** (`Connect Account`) to link an AWS account via a read-only
+> cross-account IAM role (`sts:AssumeRole` + `ExternalId`). Automated RSpec,
+> Minitest, Cucumber, and system suites cover all workflows with stubbed/mocked
+> AWS clients.
 
 ### What to try on Heroku
 
-1. Open the deployment link above and sign in with **Google** or **GitHub**.
-2. In **Demo Mode** (`Sample Environment`), review **Overview** category cards and the **Cost Explorer** chart (try the time ranges), or open **Inventory** to search, filter, and test pin/hide/restore within your session.
-3. To inspect live AWS infrastructure, open **Cloud Accounts**, create a read-only IAM role in your AWS account using the displayed **Account ID**, **External ID**, and read-only policy, then submit the Role ARN to run an async multi-region and Cost Explorer scan.
+1. Open the deployment link above—no login required—to land directly on **Overview** in **Demo Mode** (`Sample Environment`).
+2. Review **System Health & Risk Signals** (click **View at-risk resources** to jump to filtered Inventory), open any **Stacks & Learning Groups** card (e.g., `3-Tier Web Application`, `GenAI Inference Lab`) to see role-ordered members and learning objectives, try the **Cost Explorer** time ranges, and test search, `At risk` health filtering, and session-scoped pin/hide in **Inventory**.
+3. Sign in with **Google** or **GitHub** to unlock workspace-scoped custom stacks and **Cloud Accounts**, then create a read-only IAM role in your AWS account using the displayed **Account ID**, **External ID**, and read-only policy (and activate **IAM user and role access to Billing information** + open **Cost Explorer** once), and submit the Role ARN to run an async multi-region and Cost Explorer scan.
 
 ## Project Overview
 
@@ -36,12 +38,14 @@ shared team view, not individual user accounts, and do not change resources in A
 
 | Capability | Current status |
 |---|---|
-| OAuth login & workspaces | Google and GitHub OAuth (`User`, `UserIdentity`, `Workspace`) scoping accounts and shared curation |
+| Guest Demo Mode & OAuth workspaces | Unauthenticated visitors land on `Sample Environment`; Google and GitHub OAuth (`User`, `UserIdentity`, `Workspace`) scope live accounts and shared curation |
+| System Health & Risk Signals | PostgreSQL-only `HealthEvaluator` flags cost MoM acceleration, high/idle/stopped EC2, Single-AZ/degraded RDS, and live partial/failed scans with `health=at_risk` inventory filtering |
+| Pedagogical & Architectural Stacks | Role-ordered `ResourceGroup` stacks with learning objectives, member-only health rollups, member cost estimates, and workspace-scoped live CRUD |
 | Connect live AWS accounts | Cross-account `sts:AssumeRole` + `ExternalId` verification, automatic enabled-region discovery, and `"Sample Environment"` Demo Mode fallback |
-| Browse multi-service inventory by category | Account-wide Overview cards and `/resources` Inventory for Compute, Storage, Database, and AI / ML (EC2, S3, RDS, Bedrock) |
-| Cost Explorer on Overview | Account-scoped monthly spend insights (MoM/YoY) and multi-service chart with time ranges, synced via `CostSync` |
-| Search & filter inventory | Search by name/service/ID with multi-select category chips, region filter, visibility (`all`/`visible`/`hidden`), and pinned filters |
-| Shared pin/unpin and hide/restore | Feature-flagged UI; workspace-scoped; pinned rows sort first; hide/restore without changing AWS |
+| Browse multi-service inventory by category | Account-wide Overview cards and `/resources` Inventory for Compute, Storage, Database, and AI / ML (EC2, S3, RDS, Bedrock) with inline summaries and HTTPS console links |
+| Cost Explorer on Overview | Account-scoped monthly spend insights (MoM/YoY) and multi-service chart with time ranges, synced via `CostSync`, plus `cost_access_denied` Billing IAM guidance |
+| Search & filter inventory | Search by name/service/ID with multi-select category chips, region filter, health (`all`/`at_risk`), visibility (`all`/`visible`/`hidden`), and pinned filters |
+| Shared pin/unpin and hide/restore | Feature-flagged UI; workspace-scoped in PostgreSQL (session-scoped in Demo Mode); pinned rows sort first without changing AWS |
 | Async refresh & reconciliation | `ScansController` → `EnvironmentScanJob` (`Solid Queue`) → `ScanCoordinator` → `CloudProvider::Adapter` → `ResourceSync` / `CostSync` |
 
 **Team sandbox region:** `us-east-2` (US East, Ohio), where the team's AWS test sandbox is permitted by SCP. After verifying a connected IAM role via STS (`AWS_REGION` / `us-east-1`), the adapter discovers enabled AWS regions via `ec2:DescribeRegions`, scans regional services concurrently across them (tolerating region-scoped SCP denials when a service succeeds in at least one region), and runs account-wide `s3:ListAllMyBuckets` against an accessible region.
@@ -217,8 +221,9 @@ Any end user connecting an AWS account follows the instructions displayed on `/e
 
 1. Open **AWS Console → IAM → Roles → Create role**.
 2. Choose **AWS account → Another AWS account**, enter the server's **Account ID** displayed on `/environments/new`, check **Require external ID**, and paste the workspace's **External ID**.
-3. Attach AWS-managed `ReadOnlyAccess` or create a custom JSON policy using `config/aws/read-only-policy.json` (or deploy `config/aws/cloudformation-readonly-role.yaml`), and ensure **Cost Explorer** is enabled in **AWS Billing and Cost Management** for spend trends.
-4. Name the role (e.g., `CloudInfraExplorerReadOnly`), click **Create role**, and paste the role's **ARN** into `/environments/new`.
+3. Attach AWS-managed `ReadOnlyAccess` or create a custom JSON policy using `config/aws/read-only-policy.json` (or deploy `config/aws/cloudformation-readonly-role.yaml`).
+4. For Cost Explorer spend sync (required even with `ReadOnlyAccess`), as the AWS root user (or billing-authorized admin) open **AWS Billing and Cost Management → Account settings**, turn on **IAM user and role access to Billing information** (*Activate IAM Access*), and open **Cost Explorer** once to initialize spend tracking.
+5. Name the role (e.g., `CloudInfraExplorerReadOnly`), click **Create role**, and paste the role's **ARN** into `/environments/new`.
 
 Missing feature flags return `404` and hide the corresponding controls. Rails CSRF protection remains enforced on all write forms, and hidden inventory is a presentation preference rather than an access-control boundary.
 
@@ -286,7 +291,7 @@ bin/rails test
 ```bash
 bundle exec cucumber
 ```
-*(24 acceptance scenarios covering OAuth login, AWS account onboarding, account-wide Cost Explorer, inventory search/category/region filters, pin/hide/restore, and successful/failed async manual scans with mocked AWS.)*
+*(29 acceptance scenarios covering guest Demo Mode, OAuth login, AWS account onboarding & Billing IAM Access diagnostics, system health & risk signals, pedagogical stacks, account-wide Cost Explorer, inventory search/category/region/health filters, pin/hide/restore, and successful/failed async manual scans with mocked AWS.)*
 
 **4. Rails system-test runner**:
 
@@ -300,17 +305,26 @@ JavaScript or visual layout.
 bin/rails test:system
 ```
 
-**5. Full CI Checks (Linting & Security Analysis)**:
+**5. Merged SimpleCov Coverage & Full CI Checks:**
 
-Run the complete local CI suite (RuboCop, Brakeman, bundler-audit, and tests):
+SimpleCov is configured in `.simplecov` and wired into Minitest, RSpec, and Cucumber. To generate the merged coverage report locally without stale slices, run the three suites sequentially:
+
+```bash
+rm -rf coverage
+bin/rails test
+bundle exec rspec
+bundle exec cucumber
+```
+
+Inspect `coverage/.last_run.json` and `coverage/index.html` after Cucumber finishes. GitHub Actions runs all three suites in the `test` job, enforces the merged line-coverage floor (`COVERAGE_MINIMUM_LINE=91.0` via `ENFORCE_COVERAGE=true`), and uploads `coverage/` as the `simplecov-report` artifact.
+
+Run the complete local CI suite (RuboCop, Brakeman, bundler-audit, tests, and seeds):
 
 ```bash
 bin/ci
 ```
 
-GitHub Actions runs Rails tests, RSpec, Cucumber, lint, and security checks on pull
-requests and pushes to `main`. `bin/ci` also runs all three test suites. See
-[RSpec setup and coverage](spec/README.md) for the current coverage boundaries.
+GitHub Actions runs Rails tests, RSpec, Cucumber, system tests, lint, and security checks on pull requests and pushes to `main`. See [RSpec setup and coverage](spec/README.md) for the current coverage boundaries.
 
 ## Git Workflow
 
