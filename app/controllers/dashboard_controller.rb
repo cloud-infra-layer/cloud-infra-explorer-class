@@ -37,6 +37,14 @@ class DashboardController < ApplicationController
     full_chart = build_cost_chart("MAX", environment: @connected_environment)
     @cost_chart = build_cost_chart(@cost_range, environment: @connected_environment)
     @cost_insights = build_cost_insights(full_chart)
+
+    @health_report = HealthEvaluator.new(
+      environment: @connected_environment,
+      resources: visible.to_a,
+      cost_insights: @cost_insights,
+      latest_scan: @latest_scan,
+      include_account_signals: true
+    ).call
   end
 
   private

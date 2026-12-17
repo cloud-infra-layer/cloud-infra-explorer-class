@@ -114,7 +114,51 @@ module ResourcesHelper
     COST_SERIES_SHORT_LABELS.fetch(service_code) { service_code.to_s }
   end
 
+  def self.cost_series_legend_label_for(service_code, provider: "aws")
+    provider_text = PROVIDER_LABELS.fetch(provider.to_s) { provider.to_s.upcase }
+    short = COST_SERIES_SHORT_LABELS.fetch(service_code) { service_code.to_s }
+    "#{provider_text} #{short}"
+  end
+
   def cost_series_legend_label(service_code, provider: "aws")
-    "#{provider_label(provider)} #{cost_series_short_label(service_code)}"
+    ResourcesHelper.cost_series_legend_label_for(service_code, provider: provider)
+  end
+
+  def safe_console_url(resource)
+    raw = resource.console_url.to_s.strip
+    return nil if raw.empty?
+
+    uri = URI.parse(raw)
+    uri.is_a?(URI::HTTPS) && uri.host.present? ? uri.to_s : nil
+  rescue URI::InvalidURIError
+    nil
+  end
+
+  def resource_inline_summary(resource)
+    meta = resource.metadata || {}
+    parts = case resource.service
+    when "ec2"
+      cpu = meta["cpu_utilization_pct"].present? ? "#{meta['cpu_utilization_pct']}% CPU" : nil
+      cost = meta["estimated_monthly_cost_usd"].present? ? "$#{meta['estimated_monthly_cost_usd']}/mo" : nil
+      [ meta["instance_type"], meta["state"], cpu, cost ]
+    when "rds"
+      engine = [ meta["engine"], meta["engine_version"] ].compact_blank.join(" ")
+      az = case meta["multi_az"].to_s
+      when "true" then "Multi-AZ"
+      when "false" then "Single-AZ"
+      end
+      cost = meta["estimated_monthly_cost_usd"].present? ? "$#{meta['estimated_monthly_cost_usd']}/mo" : nil
+      [ engine.presence, meta["instance_class"], az, cost ]
+    when "s3"
+      objects = meta["object_count"].present? ? "#{ActiveSupport::NumberHelper.number_to_delimited(meta['object_count'].to_i)} objects" : nil
+      size = meta["size_bytes"].present? ? ActiveSupport::NumberHelper.number_to_human_size(meta["size_bytes"].to_i) : nil
+      [ objects, size ]
+    when "bedrock"
+      cost = meta["estimated_monthly_cost_usd"].present? ? "$#{meta['estimated_monthly_cost_usd']}/mo" : nil
+      [ meta["provider_name"], meta["lifecycle_status"], cost ]
+    else
+      []
+    end
+    parts.compact_blank.join(" · ")
   end
 end

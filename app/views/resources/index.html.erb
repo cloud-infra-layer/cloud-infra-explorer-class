@@ -45,9 +45,17 @@
   </nav>
 <% end %>
 
+<nav class="inventory-health-filters" aria-label="Health filters">
+  <%= link_to "All health", resources_path(@listing_filters.except(:health)),
+        class: [ "cost-chart-range", ("is-active" if @selected_health == "all") ] %>
+  <%= link_to "At risk", resources_path(@listing_filters.merge(health: "at_risk")),
+        class: [ "cost-chart-range", ("is-active" if @selected_health == "at_risk") ] %>
+</nav>
+
 <%= form_with url: resources_path, method: :get, class: "inventory-search" do |form| %>
   <%= hidden_field_tag :environment_id, @listing_filters[:environment_id] if @listing_filters[:environment_id].present? %>
   <%= hidden_field_tag :region, @selected_region if @selected_region.present? %>
+  <%= hidden_field_tag :health, @selected_health if @selected_health != "all" %>
   <%= hidden_field_tag :visibility, @visibility if @visibility != "all" %>
   <%= hidden_field_tag :pinned, "1" if @pinned_only %>
   <% if @category_filter_active %>
@@ -74,7 +82,8 @@
     <p class="empty-state">No resources match the current filters.</p>
   <% else %>
     <%= render "table", resources: @resources,
-        personalization_enabled: @personalization_enabled, listing_filters: @listing_filters %>
+        personalization_enabled: @personalization_enabled, listing_filters: @listing_filters,
+        health_by_resource_id: @health_by_resource_id %>
   <% end %>
   <% back_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
   <%= link_to "Back to overview", root_path(back_query) %>

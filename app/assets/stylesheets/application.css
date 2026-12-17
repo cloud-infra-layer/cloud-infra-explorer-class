@@ -833,3 +833,113 @@ p { margin: 0 0 1rem; }
   cursor: pointer;
 }
 .toast-close:hover { color: #14243b; }
+
+/* Phase 4: System health signals, inline metadata, and console links */
+.health-panel {
+  margin-bottom: 1.5rem;
+}
+.health-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.9rem;
+}
+.health-panel-title {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.health-panel-subtitle {
+  margin: 0.2rem 0 0;
+  color: #526176;
+  font-size: 0.9rem;
+}
+.health-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.health-findings-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.health-finding {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 0.95rem;
+  border: 1px solid #d5dde7;
+  border-left: 4px solid #b45309;
+  border-radius: 0.55rem;
+  background: #f8fafc;
+}
+.health-finding--critical {
+  border-left-color: #b42318;
+  background: #fef6f5;
+}
+.health-finding-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+.health-finding-title {
+  margin: 0;
+  font-weight: 650;
+  font-size: 0.95rem;
+}
+.health-finding-reason {
+  margin: 0.15rem 0 0;
+  color: #475569;
+  font-size: 0.88rem;
+}
+.health-pill {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.health-pill--healthy { background: #ecfdf3; color: #027a48; }
+.health-pill--warning { background: #fffaeb; color: #b45309; }
+.health-pill--critical { background: #fef3f2; color: #b42318; }
+.inventory-health-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+}
+.resource-health-cell {
+  min-width: 10rem;
+}
+.health-note {
+  display: block;
+  margin-top: 0.2rem;
+  color: #475569;
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+.resource-metadata-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.65rem;
+}
+.resource-inline-summary {
+  color: #334155;
+  font-size: 0.85rem;
+}
+.console-link {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #175bb5;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.console-link:hover { text-decoration: underline; }

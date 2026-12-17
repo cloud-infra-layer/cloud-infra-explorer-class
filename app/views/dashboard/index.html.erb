@@ -86,6 +86,58 @@
   </section>
 <% end %>
 
+<% env_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
+
+<% if @connected_environment && @health_report %>
+  <section class="content-panel health-panel" aria-label="System health">
+    <div class="health-panel-header">
+      <div>
+        <h2 class="health-panel-title">System Health &amp; Risk Signals</h2>
+        <p class="health-panel-subtitle">
+          <% if @health_report[:total_count].zero? %>
+            No active risk signals across stored inventory or monthly spend.
+          <% else %>
+            <%= pluralize(@health_report[:critical_count], "critical") %> ·
+            <%= pluralize(@health_report[:warning_count], "warning") %>
+          <% end %>
+        </p>
+      </div>
+      <div class="health-panel-actions">
+        <span class="health-pill health-pill--<%= @health_report[:posture] %>">
+          <%= @health_report[:posture_label] %>
+        </span>
+        <% if @health_report[:total_count].positive? %>
+          <%= link_to "View at-risk resources", resources_path(env_query.merge(health: "at_risk")), class: "cost-chart-range" %>
+        <% end %>
+      </div>
+    </div>
+
+    <% if @health_report[:findings].any? %>
+      <ul class="health-findings-list">
+        <% @health_report[:findings].each do |finding| %>
+          <li class="health-finding health-finding--<%= finding[:severity] %>">
+            <div class="health-finding-main">
+              <span class="health-pill health-pill--<%= finding[:severity] %>"><%= finding[:severity].capitalize %></span>
+              <div>
+                <p class="health-finding-title"><%= finding[:title] %></p>
+                <p class="health-finding-reason"><%= finding[:reason] %></p>
+              </div>
+            </div>
+            <% target_href = if finding[:resource]
+                 resources_path(env_query.merge(health: "at_risk", q: finding[:resource].resource_id))
+               elsif finding[:category] == "cost"
+                 "#cost-explorer"
+               else
+                 resources_path(env_query)
+               end %>
+            <%= link_to(finding[:category] == "cost" ? "Review spend" : "Inspect", target_href, class: "cost-chart-range") %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  </section>
+<% end %>
+
 <% if @cost_insights %>
   <section class="cost-insights" aria-label="Cost insights">
     <p class="cost-insights-period"><%= @cost_insights[:period_label] %></p>
@@ -170,7 +222,6 @@
 <% end %>
 
 <div class="category-grid">
-  <% env_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
   <% Resource::CATEGORIES.each do |key, config| %>
     <% insight = @category_insights.fetch(key) %>
     <%= render "home/category_card",

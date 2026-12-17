@@ -7,6 +7,7 @@
         <th scope="col">Provider</th>
         <th scope="col">Service</th>
         <th scope="col">Region</th>
+        <th scope="col">Health</th>
         <th scope="col">Metadata</th>
         <% if personalization_enabled %>
           <th scope="col">Actions</th>
@@ -17,6 +18,9 @@
       <% resources.each do |resource| %>
         <% pinned = resource_pinned?(resource)
            hidden = resource_hidden?(resource)
+           health = local_assigns[:health_by_resource_id]&.dig(resource.id) || { severity: "healthy", label: "Healthy", reason: nil }
+           summary_text = resource_inline_summary(resource)
+           console_href = safe_console_url(resource)
            row_classes = [ "resource-row" ]
            row_classes << "resource-row--pinned" if pinned
            row_classes << "resource-row--hidden" if hidden
@@ -27,8 +31,21 @@
           <td><%= provider_label(resource.provider) %></td>
           <td><%= service_label(resource.service) %></td>
           <td><%= resource.region.presence || "Unknown" %></td>
+          <td class="resource-health-cell">
+            <span class="health-pill health-pill--<%= health[:severity] %>" title="<%= health[:reason] %>"><%= health[:label] %></span>
+            <% if health[:severity] != "healthy" && health[:title].present? %>
+              <span class="health-note"><%= health[:reason] %></span>
+            <% end %>
+          </td>
           <td class="resource-details-cell">
-            <details class="resource-details">
+            <div class="resource-metadata-row">
+              <% if summary_text.present? %>
+                <span class="resource-inline-summary"><%= summary_text %></span>
+              <% end %>
+              <% if console_href %>
+                <%= link_to "AWS Console", console_href, target: "_blank", rel: "noopener noreferrer", class: "console-link" %>
+              <% end %>
+              <details class="resource-details">
               <summary class="resource-details-summary" aria-label="Toggle metadata for <%= resource.name %>">
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
@@ -45,6 +62,7 @@
                 <% end %>
               </dl>
             </details>
+            </div>
           </td>
           <% if personalization_enabled %>
             <td>

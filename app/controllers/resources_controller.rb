@@ -2,6 +2,7 @@ class ResourcesController < ApplicationController
   skip_before_action :require_authentication, only: %i[index pin unpin hide restore]
 
   VISIBILITIES = %w[all visible hidden].freeze
+  HEALTH_FILTERS = %w[all at_risk].freeze
 
   before_action :require_personalization_access!, only: %i[pin unpin hide restore]
 
@@ -27,6 +28,8 @@ class ResourcesController < ApplicationController
     @selected_categories = selected_categories
     @category_filter_active = category_filter_active?
     @selected_region = params[:region].is_a?(String) ? params[:region].strip.presence : nil
+    @selected_health = params[:health].to_s.strip.presence
+    @selected_health = "all" unless HEALTH_FILTERS.include?(@selected_health)
     @pinned_only = params[:pinned].to_s.in?(%w[1 true])
     @personalization_enabled = personalization_enabled?
     @page_title = "Inventory"
@@ -58,6 +61,12 @@ class ResourcesController < ApplicationController
       @resources = @resources.hidden if @visibility == "hidden"
       @resources = @resources.where(pinned: true) if @pinned_only
       @resources = @resources.includes(:environment).search(@query).pinned_first
+    end
+
+    @resources = @resources.to_a
+    @health_by_resource_id = HealthEvaluator.evaluate_resources(@resources)
+    if @selected_health == "at_risk"
+      @resources = @resources.select { |resource| @health_by_resource_id.dig(resource.id, :severity) != "healthy" }
     end
   end
 
@@ -179,6 +188,7 @@ class ResourcesController < ApplicationController
     filters[:visibility] = visibility if visibility.present? && visibility != "all" && VISIBILITIES.include?(visibility)
 
     filters[:pinned] = "1" if params[:pinned].to_s.in?(%w[1 true])
+    filters[:health] = "at_risk" if params[:health].to_s.strip == "at_risk"
 
     categories = requested_categories.select { |key| Resource::CATEGORIES.key?(key) }
     if categories.any?
