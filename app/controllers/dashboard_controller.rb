@@ -11,13 +11,21 @@ class DashboardController < ApplicationController
     @scan_environments = @live_environments
 
     if @connected_environment
-      scans = @connected_environment.scans
-      @last_successful_scan = scans.where(status: "completed").order(completed_at: :desc).first
-      @latest_scan = scans.order(started_at: :desc, id: :desc).first if @scan_enabled || @connected_environment.connected_role?
-      @scan_running = @latest_scan&.status == "running"
-      if @latest_scan && !@scan_running && session[:pending_scan_id].to_s == @latest_scan.id.to_s
-        session.delete(:pending_scan_id)
-        @scan_popup = build_scan_popup(@latest_scan)
+      if @demo_mode
+        @demo_last_scanned_at = parse_demo_timestamp(session[:demo_last_scanned_at])
+        if flash[:demo_scan_popup].present?
+          popup = flash[:demo_scan_popup].with_indifferent_access
+          @scan_popup = { status: popup[:status], summary: popup[:summary], errors: Array(popup[:errors]) }
+        end
+      else
+        scans = @connected_environment.scans
+        @last_successful_scan = scans.where(status: "completed").order(completed_at: :desc).first
+        @latest_scan = scans.order(started_at: :desc, id: :desc).first if @scan_enabled || @connected_environment.connected_role?
+        @scan_running = @latest_scan&.status == "running"
+        if @latest_scan && !@scan_running && session[:pending_scan_id].to_s == @latest_scan.id.to_s
+          session.delete(:pending_scan_id)
+          @scan_popup = build_scan_popup(@latest_scan)
+        end
       end
     end
 
@@ -216,11 +224,25 @@ class DashboardController < ApplicationController
     ((current - previous) / previous) * 100.0
   end
 
+  def parse_demo_timestamp(raw)
+    return nil if raw.blank?
+
+    Time.zone.parse(raw.to_s)
+  rescue ArgumentError
+    nil
+  end
+
   def build_stack_cards(environment)
     return [] unless environment
 
-    environment.resource_groups.includes(resource_group_memberships: :resource).order(:id).map do |group|
-      member_resources = group.resource_group_memberships.map(&:resource)
+    groups = if environment.demo?
+      DemoGroupStore.new(environment: environment, session: session).all
+    else
+      environment.resource_groups.includes(resource_group_memberships: :resource).order(:id).to_a
+    end
+
+    groups.map do |group|
+      member_resources = environment.demo? ? group.resources.to_a : group.resource_group_memberships.map(&:resource)
       health = HealthEvaluator.new(
         environment: environment,
         resources: member_resources,

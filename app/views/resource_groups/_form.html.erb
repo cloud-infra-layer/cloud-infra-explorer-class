@@ -9,7 +9,7 @@
     </div>
   <% end %>
 
-  <% if resource_group.new_record? %>
+  <% if resource_group.new_record? && environment && !environment.demo? %>
     <%= form.hidden_field :environment_id, value: environment.id %>
   <% end %>
 

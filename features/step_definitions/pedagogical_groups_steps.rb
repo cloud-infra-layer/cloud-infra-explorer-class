@@ -28,17 +28,6 @@ Then("I should see the group filter header for {string}") do |name|
   end
 end
 
-When("I click the {string} button") do |label|
-  click_button label
-end
-
-Then("I should see the demo prompt {string} with action {string}") do |message, action_label|
-  within(".toast-popup--demo") do
-    expect(page).to have_text(message)
-    expect(page).to have_link(action_label)
-  end
-end
-
 When("I create a group named {string} with summary {string}") do |name, summary|
   click_link "+ New group"
   fill_in "Group name", with: name

@@ -50,7 +50,15 @@
                 <span class="resource-inline-summary"><%= summary_text %></span>
               <% end %>
               <% if console_href %>
-                <%= link_to "AWS Console", console_href, target: "_blank", rel: "noopener noreferrer", class: "console-link" %>
+                <% if local_assigns[:demo_mode] %>
+                  <%= button_to "AWS Console", demo_console_path,
+                        method: :post,
+                        params: listing_filters,
+                        class: "console-link console-link--button",
+                        form: { class: "console-link-form", data: { turbo: false } } %>
+                <% else %>
+                  <%= link_to "AWS Console", console_href, target: "_blank", rel: "noopener noreferrer", class: "console-link" %>
+                <% end %>
               <% end %>
               <details class="resource-details">
                 <summary class="resource-details-summary" aria-label="Toggle metadata for <%= resource.name %>">

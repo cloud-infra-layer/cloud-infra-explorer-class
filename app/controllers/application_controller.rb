@@ -106,7 +106,12 @@ class ApplicationController < ActionController::Base
 
     filters[:pinned] = "1" if params[:pinned].to_s.in?(%w[1 true])
     filters[:health] = "at_risk" if params[:health].to_s.strip == "at_risk"
-    filters[:group_id] = params[:group_id].to_i if params[:group_id].present?
+    raw_group_id = params[:group_id].to_s.strip
+    if raw_group_id.match?(/\A\d+\z/)
+      filters[:group_id] = raw_group_id.to_i
+    elsif raw_group_id.match?(/\Ademo-\d+\z/)
+      filters[:group_id] = raw_group_id
+    end
 
     categories = (Array(params[:categories]) + (params[:category].present? ? [ params[:category] ] : []))
       .map(&:to_s).uniq.select { |key| Resource::CATEGORIES.key?(key) }

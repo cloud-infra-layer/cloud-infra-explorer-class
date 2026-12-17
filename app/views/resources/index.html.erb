@@ -89,7 +89,7 @@
         </div>
       </details>
 
-      <% if @environment_groups.any? || (user_signed_in? && !@demo_mode && @connected_environment) %>
+      <% if @environment_groups.any? || @connected_environment %>
         <details class="filter-popover" data-action="toggle->filter-popovers#toggle">
           <summary class="cost-chart-range filter-popover-trigger <%= "is-active" if @selected_group %>">
             Group<%= ": #{@selected_group.name}" if @selected_group %> ▾
@@ -102,23 +102,18 @@
                 <span>All groups</span>
               <% end %>
               <% @environment_groups.each do |group| %>
-                <% active = @selected_group&.id == group.id %>
+                <% active = @selected_group&.id.to_s == group.id.to_s %>
                 <%= link_to resources_path(@listing_filters.merge(group_id: group.id)),
                       class: [ "filter-popover-option", ("is-active" if active) ] do %>
                   <span class="filter-option-check" aria-hidden="true"><%= active ? "✓" : "" %></span>
                   <span><%= group.name %></span>
-                  <span class="filter-option-count"><%= @group_member_counts.fetch(group.id, 0) %></span>
+                  <span class="filter-option-count"><%= @group_member_counts.fetch(group.id.to_s, 0) %></span>
                 <% end %>
               <% end %>
-              <% if user_signed_in? && !@demo_mode && @connected_environment %>
-                <%= link_to "+ New group", new_resource_group_path(environment_id: @connected_environment.id),
+              <% if @connected_environment %>
+                <% new_group_href = @demo_mode ? new_resource_group_path : new_resource_group_path(environment_id: @connected_environment.id) %>
+                <%= link_to "+ New group", new_group_href,
                       class: "filter-popover-option filter-popover-option--action" %>
-              <% elsif @demo_mode %>
-                <%= button_to "+ New group", demo_prompt_path,
-                      method: :post,
-                      params: @listing_filters.merge(action_name: "new_group", return_to: "resources"),
-                      class: "filter-popover-option filter-popover-option--action",
-                      form: { data: { turbo: false } } %>
               <% end %>
             </nav>
           </div>
@@ -203,23 +198,10 @@
       </div>
       <div class="health-panel-actions">
         <%= link_to "Show all", resources_path(@listing_filters.except(:group_id)), class: "cost-chart-range" %>
-        <% if user_signed_in? && !@demo_mode %>
-          <%= link_to "Edit group", edit_resource_group_path(@selected_group), class: "cost-chart-range" %>
-          <%= button_to "Delete group", resource_group_path(@selected_group), method: :delete,
-                class: "cost-chart-range cost-chart-range--danger",
-                form: { data: { turbo: false, turbo_confirm: "Delete resource group #{@selected_group.name}?" } } %>
-        <% elsif @demo_mode %>
-          <%= button_to "Edit group", demo_prompt_path,
-                method: :post,
-                params: @listing_filters.merge(action_name: "edit_group", return_to: "resources"),
-                class: "cost-chart-range",
-                form: { data: { turbo: false } } %>
-          <%= button_to "Delete group", demo_prompt_path,
-                method: :post,
-                params: @listing_filters.merge(action_name: "delete_group", return_to: "resources"),
-                class: "cost-chart-range cost-chart-range--danger",
-                form: { data: { turbo: false } } %>
-        <% end %>
+        <%= link_to "Edit group", edit_resource_group_path(@selected_group), class: "cost-chart-range" %>
+        <%= button_to "Delete group", resource_group_path(@selected_group), method: :delete,
+              class: "cost-chart-range cost-chart-range--danger",
+              form: { data: { turbo: false, turbo_confirm: "Delete resource group #{@selected_group.name}?" } } %>
       </div>
     </div>
   </section>
@@ -231,7 +213,8 @@
   <% else %>
     <%= render "table", resources: @resources,
         personalization_enabled: @personalization_enabled, listing_filters: @listing_filters,
-        health_by_resource_id: @health_by_resource_id %>
+        health_by_resource_id: @health_by_resource_id,
+        demo_mode: @demo_mode %>
   <% end %>
   <% back_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
   <div class="inventory-footer-actions">

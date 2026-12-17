@@ -4,7 +4,7 @@ Feature: Enterprise resource groups and inventory filtering
   So that I can inspect workload cost estimates and surface risks together
 
   @unauthenticated
-  Scenario: Guest filters demo inventory by seeded resource groups
+  Scenario: Guest explores and customizes demo resource groups in session
     Given the Sample Environment demo data is seeded
     When I visit the dashboard
     Then I should see stack cards for "3-Tier Web Application", "Async Worker & Log Pipeline", and "GenAI Inference Lab"
@@ -14,8 +14,12 @@ Feature: Enterprise resource groups and inventory filtering
     And the resource results should include "demo-app-db"
     And the resource results should include "Demo application assets"
     And the resource results should not include "Demo staging server"
-    When I click the "Edit group" button
-    Then I should see the demo prompt "Demo Mode is read-only. Sign in and connect an AWS account to edit resource groups." with action "Sign in"
+    When I visit the dashboard
+    And I create a group named "Demo Checkout" with summary "Session-only stack"
+    When I edit the group to select "Demo web server"
+    Then the resource results should include "Demo web server"
+    When I delete the group
+    Then I should see "Deleted group Demo Checkout for this session."
 
   Scenario: Signed-in user creates a custom group and adds or removes resources on the edit page
     Given the application has an empty resource inventory

@@ -34,13 +34,35 @@ RSpec.describe "Resource groups and inventory filters", type: :request do
     expect(filter_doc.css("tbody th[scope='row']").map(&:text)).to contain_exactly(
       "Demo web server", "demo-app-db", "Demo application assets"
     )
-    expect(filter_doc.css("form[action='#{demo_prompt_path}'] button").map(&:text)).to include("+ New group", "Edit group", "Delete group")
-    expect(filter_doc.css("a[href*='/groups/']")).to be_empty
+    expect(filter_doc.css("a").map { |el| el.text.strip }).to include("+ New group", "Edit group")
 
-    post demo_prompt_path, params: { action_name: "edit_group", return_to: "resources", group_id: web_group.id }
-    expect(response).to redirect_to(resources_path(group_id: web_group.id))
+    # Guest can create, edit, and delete demo groups inside session without modifying PostgreSQL rows.
+    demo_web = Resource.find_by!(name: "Demo web server")
+    expect {
+      post resource_groups_path, params: {
+        resource_group: { name: "Demo Checkout", summary: "Session group", resource_ids: [ "", demo_web.id.to_s ] }
+      }
+    }.not_to change(ResourceGroup, :count)
+    expect(response).to redirect_to(resources_path(group_id: "demo-1"))
     follow_redirect!
-    expect(response.body).to include("Demo Mode is read-only. Sign in and connect an AWS account to edit resource groups.", "Sign in")
+    expect(response.body).to include("Created group Demo Checkout for this session.", "Demo web server")
+
+    # Editing or deleting a seeded group modifies only the visitor's session.
+    worker_group = ResourceGroup.find_by!(name: "Async Worker & Log Pipeline")
+    patch resource_group_path(web_group), params: {
+      resource_group: { name: "Renamed Demo Web", summary: "Edited", resource_ids: [ "", demo_web.id.to_s ] }
+    }
+    expect(response).to redirect_to(resources_path(group_id: web_group.id))
+    expect(web_group.reload.name).to eq("3-Tier Web Application")
+
+    delete resource_group_path(worker_group)
+    expect(response).to redirect_to(resources_path)
+    expect(ResourceGroup.exists?(worker_group.id)).to be(true)
+
+    get root_path
+    overview_cards = Nokogiri::HTML(response.body).css(".stack-card .stack-card-title").map(&:text)
+    expect(overview_cards).to include("Renamed Demo Web", "Demo Checkout")
+    expect(overview_cards).not_to include("Async Worker & Log Pipeline")
   end
 
   it "isolates live groups across workspaces and blocks guest access or cross-tenant resource assignments" do
@@ -49,7 +71,7 @@ RSpec.describe "Resource groups and inventory filters", type: :request do
     other_res = other_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-priv", name: "Private EC2", region: "us-east-1", metadata: {})
     other_group = other_env.resource_groups.create!(name: "Private Stack")
 
-    # Guest cannot filter by live groups or create/modify groups.
+    # Guest cannot filter, view, edit, or delete live groups, nor create groups when no demo environment exists.
     get resources_path(group_id: other_group.id)
     expect(response).to have_http_status(:not_found)
 
@@ -58,6 +80,21 @@ RSpec.describe "Resource groups and inventory filters", type: :request do
 
     post resource_groups_path, params: { resource_group: { name: "Injected" } }, headers: { "Accept" => "application/json" }
     expect(response).to have_http_status(:unauthorized)
+
+    # Even with Sample Environment present, a guest cannot access or mutate live groups/resources.
+    demo_env = Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    get edit_resource_group_path(other_group)
+    expect(response).to have_http_status(:not_found)
+
+    patch resource_group_path(other_group), params: { resource_group: { name: "Hijacked" } }
+    expect(response).to have_http_status(:not_found)
+    expect(other_group.reload.name).to eq("Private Stack")
+
+    post resource_groups_path, params: { resource_group: { environment_id: other_env.id, name: "Live Inject" } }
+    expect(response).to have_http_status(:not_found)
+
+    post resource_groups_path, params: { resource_group: { environment_id: demo_env.id, name: "Cross", resource_ids: [ other_res.id ] } }
+    expect(response).to have_http_status(:not_found)
 
     # Signed-in user in another workspace cannot view, edit, delete, or attach resources from another workspace.
     auth = sign_in_via_oauth
@@ -188,18 +225,19 @@ RSpec.describe "Resource groups and inventory filters", type: :request do
     expect(group_doc.css("tbody th[scope='row']").map(&:text)).to eq([ "Web East" ])
   end
 
-  it "shows Refresh resources and New group demo buttons and prompts signed-in demo users to connect an account" do
+  it "simulates a session-only Refresh resources scan in Demo Mode" do
     load Rails.root.join("db/seeds.rb")
-    sign_in_via_oauth
 
     get root_path
     expect(response).to have_http_status(:ok)
     doc = Nokogiri::HTML(response.body)
-    expect(doc.css("form[action='#{demo_prompt_path}'] button").map(&:text)).to include("Refresh resources", "+ New group")
+    expect(doc.css("form[action='#{demo_scan_path}'] button").map(&:text)).to include("Refresh resources")
+    expect(doc.at_css(".connected-account-card .account-update").text).to include("—")
 
-    post demo_prompt_path, params: { action_name: "scan", return_to: "dashboard" }
+    post demo_scan_path
     expect(response).to redirect_to(root_path)
     follow_redirect!
-    expect(response.body).to include("Demo Mode is read-only. Connect an AWS account to refresh cloud resources.", "Connect Account")
+    expect(response.body).to include("Demo scan completed: 0 created · 10 updated in this session.")
+    expect(Nokogiri::HTML(response.body).css(".connected-account-card .account-update time")).not_to be_empty
   end
 end

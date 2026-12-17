@@ -34,16 +34,29 @@ class ResourcesController < ApplicationController
     @personalization_enabled = personalization_enabled?
     @page_title = "Inventory"
 
-    @environment_groups = @connected_environment ? @connected_environment.resource_groups.order(:name, :id).to_a : []
-    @group_member_counts = if @environment_groups.any?
-      ResourceGroupMembership.where(resource_group_id: @environment_groups.map(&:id)).group(:resource_group_id).count
+    @environment_groups = if @demo_mode
+      DemoGroupStore.new(environment: @connected_environment, session: session).all
+    elsif @connected_environment
+      @connected_environment.resource_groups.order(:name, :id).to_a
+    else
+      []
+    end
+    @group_member_counts = if @demo_mode
+      @environment_groups.to_h { |group| [ group.id.to_s, group.resource_ids.size ] }
+    elsif @environment_groups.any?
+      ResourceGroupMembership.where(resource_group_id: @environment_groups.map(&:id))
+        .group(:resource_group_id).count.transform_keys(&:to_s)
     else
       {}
     end
     @selected_group = if params[:group_id].present?
       raise ActiveRecord::RecordNotFound unless @connected_environment
 
-      @connected_environment.resource_groups.find(params[:group_id])
+      if @demo_mode
+        DemoGroupStore.new(environment: @connected_environment, session: session).find(params[:group_id])
+      else
+        @connected_environment.resource_groups.find(params[:group_id])
+      end
     end
 
     base_scope = @connected_environment ? @connected_environment.resources.where(provider: "aws") : Resource.none
@@ -55,7 +68,7 @@ class ResourcesController < ApplicationController
       service: @service,
       categories: @selected_categories,
       region: @selected_region,
-      group_id: @selected_group&.id,
+      group_resource_ids: @selected_group&.resource_ids,
       query: @query,
       visibility: @visibility,
       pinned_only: @pinned_only,

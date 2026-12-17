@@ -21,7 +21,13 @@ RSpec.describe "System health signals and inventory filtering", type: :request d
     expect(inv_doc.css("details.resource-health-details summary .health-pill").map { |el| el.text.strip }).to all(include("Warning"))
     expect(inv_doc.css("details.resource-health-details .health-details-body").map(&:text).join(" ")).to include("Single-AZ")
     expect(inv_doc.at_css(".inventory-footer-actions a.cost-chart-range").text.strip).to eq("Back to overview")
-    expect(inv_doc.css("a.console-link").map { |link| link["href"] }).to all(start_with("https://"))
+    expect(inv_doc.css("a.console-link")).to be_empty
+    expect(inv_doc.css("form[action='#{demo_console_path}'] button.console-link--button").map(&:text)).to all(eq("AWS Console"))
+
+    post demo_console_path, params: { health: "at_risk" }
+    expect(response).to redirect_to(resources_path(health: "at_risk"))
+    follow_redirect!
+    expect(response.body).to include("Sample resources are simulated for Demo Mode and do not exist in AWS Console.", "Sign in")
   end
 
   it "drops unsafe non-HTTPS console_url values and preserves health=at_risk across search" do
@@ -45,6 +51,10 @@ RSpec.describe "System health signals and inventory filtering", type: :request d
     expect(doc.css("tbody th[scope='row']").map(&:text)).to eq([ "Unsafe Console Box" ])
     expect(doc.css("a.console-link")).to be_empty
     expect(doc.at_css("form.inventory-search input[name='health']")["value"]).to eq("at_risk")
+
+    get resources_path(q: "Healthy")
+    live_doc = Nokogiri::HTML(response.body)
+    expect(live_doc.css("a.console-link").map { |link| link["href"] }).to eq([ "https://us-east-1.console.aws.amazon.com/ec2/home" ])
   end
 
   it "formats $0 Cost Explorer Y-axis ticks without duplicates and never doubles AWS prefixes" do

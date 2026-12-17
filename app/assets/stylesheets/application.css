@@ -1238,6 +1238,17 @@ p { margin: 0 0 1rem; }
   text-decoration: none;
   white-space: nowrap;
 }
+.console-link-form {
+  display: inline;
+  margin: 0;
+}
+.console-link--button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
 .console-link:hover { text-decoration: underline; }
 
 /* Resource group view cards */

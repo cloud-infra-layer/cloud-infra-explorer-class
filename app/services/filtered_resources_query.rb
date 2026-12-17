@@ -5,6 +5,7 @@ class FilteredResourcesQuery
     categories: Resource::CATEGORIES.keys,
     region: nil,
     group_id: nil,
+    group_resource_ids: nil,
     query: nil,
     visibility: "all",
     pinned_only: false,
@@ -18,6 +19,7 @@ class FilteredResourcesQuery
     @categories = Array(categories)
     @region = region
     @group_id = group_id
+    @group_resource_ids = group_resource_ids
     @query = query
     @visibility = visibility
     @pinned_only = pinned_only
@@ -31,7 +33,9 @@ class FilteredResourcesQuery
     return [ [], {} ] unless @environment
 
     scope = @environment.resources.where(provider: "aws")
-    if @group_id.present?
+    if !@group_resource_ids.nil?
+      scope = scope.where(id: @group_resource_ids)
+    elsif @group_id.present?
       scope = scope.joins(:resource_group_memberships)
         .where(resource_group_memberships: { resource_group_id: @group_id })
     end
