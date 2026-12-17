@@ -201,4 +201,71 @@ Environment.transaction do
       snapshot.save!
     end
   end
+
+  demo_groups = [
+    {
+      name: "3-Tier Web Application",
+      group_type: "workload",
+      summary: "Stateless web compute backed by a managed relational database and static asset bucket.",
+      learning_objective: "Trace how web compute depends on RDS and S3, and notice demo-app-db uses Single-AZ (an Availability Zone single point of failure).",
+      members: [
+        { service: "ec2", resource_id: "i-0123456789abcdef0", role_label: "Web Tier",
+          notes: "Serves incoming HTTP traffic and references static S3 assets." },
+        { service: "rds", resource_id: "demo-app-db", role_label: "Primary DB",
+          notes: "PostgreSQL store running Single-AZ; triggers a resilience warning." },
+        { service: "s3", resource_id: "course-explorer-demo-assets", role_label: "Asset Store",
+          notes: "Static web assets bucket (no per-resource monthly cost estimate)." }
+      ]
+    },
+    {
+      name: "Async Worker & Log Pipeline",
+      group_type: "workload",
+      summary: "Background worker writing operational logs and periodic backups to durable object storage.",
+      learning_objective: "Separate asynchronous compute from user-facing web capacity and inspect how log and backup buckets grow over time.",
+      members: [
+        { service: "ec2", resource_id: "i-0123456789abcdef1", role_label: "Worker Tier",
+          notes: "Runs background jobs independently of the web tier." },
+        { service: "s3", resource_id: "course-explorer-demo-logs", role_label: "Log Sink",
+          notes: "High-object-count operational logs bucket." },
+        { service: "s3", resource_id: "course-explorer-demo-backups", role_label: "Backup Vault",
+          notes: "Durable backup archive bucket." }
+      ]
+    },
+    {
+      name: "GenAI Inference Lab",
+      group_type: "lesson",
+      summary: "Foundation models paired with an analytics database for LLM-backed features.",
+      learning_objective: "Compare per-model capacity estimates with the account-wide AWS Bedrock spend acceleration warning on the Overview panel.",
+      members: [
+        { service: "bedrock", resource_id: "amazon.nova-lite-v1:0", role_label: "Fast Model",
+          notes: "Multimodal lightweight foundation model." },
+        { service: "bedrock", resource_id: "anthropic.claude-3-haiku-20240307-v1:0", role_label: "Reasoning Model",
+          notes: "Text inference foundation model." },
+        { service: "rds", resource_id: "demo-analytics-db", role_label: "Analytics Store",
+          notes: "Multi-AZ MySQL database storing prompt and evaluation telemetry." }
+      ]
+    }
+  ]
+
+  resources_by_key = environment.resources.index_by { |r| [ r.service, r.resource_id ] }
+  demo_groups.each do |group_attrs|
+    group = environment.resource_groups.find_or_initialize_by(name: group_attrs.fetch(:name))
+    group.assign_attributes(
+      group_type: group_attrs.fetch(:group_type),
+      summary: group_attrs.fetch(:summary),
+      learning_objective: group_attrs.fetch(:learning_objective)
+    )
+    group.save!
+
+    group_attrs.fetch(:members).each_with_index do |member_attrs, idx|
+      resource = resources_by_key.fetch([ member_attrs.fetch(:service), member_attrs.fetch(:resource_id) ])
+      membership = group.resource_group_memberships.find_or_initialize_by(resource: resource)
+      membership.assign_attributes(
+        role_label: member_attrs.fetch(:role_label),
+        position: idx,
+        notes: member_attrs.fetch(:notes)
+      )
+      membership.save!
+    end
+  end
 end

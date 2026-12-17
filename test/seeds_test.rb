@@ -5,7 +5,11 @@ class SeedsTest < ActiveSupport::TestCase
     assert_difference "Environment.count", 1 do
       assert_difference "Resource.count", 10 do
         assert_difference "CostSnapshot.count", 64 do
-          load_seeds
+          assert_difference "ResourceGroup.count", 3 do
+            assert_difference "ResourceGroupMembership.count", 9 do
+              load_seeds
+            end
+          end
         end
       end
     end
@@ -53,7 +57,7 @@ class SeedsTest < ActiveSupport::TestCase
     resource_ids = demo_environment.resources.order(:id).pluck(:id)
     cost_ids = demo_environment.cost_snapshots.order(:id).pluck(:id)
 
-    assert_no_difference [ "Environment.count", "Resource.count", "CostSnapshot.count" ] do
+    assert_no_difference [ "Environment.count", "Resource.count", "CostSnapshot.count", "ResourceGroup.count", "ResourceGroupMembership.count" ] do
       load_seeds
     end
 

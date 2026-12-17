@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_040000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -48,6 +48,34 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_040000) do
     t.index ["workspace_id"], name: "index_environments_on_workspace_id"
   end
 
+  create_table "resource_group_memberships", force: :cascade do |t|
+    t.bigint "resource_group_id", null: false
+    t.bigint "resource_id", null: false
+    t.string "role_label", null: false
+    t.integer "position", default: 0, null: false
+    t.text "notes"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["resource_group_id", "position", "id"], name: "index_group_memberships_on_group_position_id"
+    t.index ["resource_group_id", "resource_id"], name: "index_group_memberships_on_group_and_resource", unique: true
+    t.index ["resource_group_id"], name: "index_resource_group_memberships_on_resource_group_id"
+    t.index ["resource_id"], name: "index_resource_group_memberships_on_resource_id"
+    t.check_constraint "\"position\" >= 0", name: "resource_group_memberships_nonnegative_position"
+  end
+
+  create_table "resource_groups", force: :cascade do |t|
+    t.bigint "environment_id", null: false
+    t.string "name", null: false
+    t.string "group_type", default: "workload", null: false
+    t.text "summary"
+    t.text "learning_objective"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["environment_id", "name"], name: "index_resource_groups_on_environment_id_and_name", unique: true
+    t.index ["environment_id"], name: "index_resource_groups_on_environment_id"
+    t.check_constraint "group_type::text = ANY (ARRAY['workload'::character varying, 'lesson'::character varying]::text[])", name: "resource_groups_valid_type"
+  end
+
   create_table "resources", force: :cascade do |t|
     t.bigint "environment_id", null: false
     t.string "provider", null: false
@@ -62,7 +90,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_040000) do
     t.boolean "pinned", default: false, null: false
     t.boolean "hidden", default: false, null: false
     t.index ["environment_id", "provider", "resource_id"], name: "index_resources_on_s3_identity", unique: true, where: "((service)::text = 's3'::text)"
-    t.index ["environment_id", "provider", "service", "region", "resource_id"], name: "index_resources_on_regional_identity", unique: true, where: "((service)::text = ANY ((ARRAY['ec2'::character varying, 'rds'::character varying, 'bedrock'::character varying])::text[]))", nulls_not_distinct: true
+    t.index ["environment_id", "provider", "service", "region", "resource_id"], name: "index_resources_on_regional_identity", unique: true, where: "((service)::text = ANY (ARRAY[('ec2'::character varying)::text, ('rds'::character varying)::text, ('bedrock'::character varying)::text]))", nulls_not_distinct: true
     t.index ["environment_id"], name: "index_resources_on_environment_id"
   end
 
@@ -82,7 +110,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_040000) do
     t.index ["environment_id"], name: "index_scans_on_environment_id"
     t.index ["environment_id"], name: "index_scans_on_environment_running_unique", unique: true, where: "((status)::text = 'running'::text)"
     t.check_constraint "discovered_count >= 0 AND created_count >= 0 AND updated_count >= 0", name: "scans_nonnegative_counts"
-    t.check_constraint "status::text = ANY (ARRAY['running'::character varying, 'completed'::character varying, 'partial'::character varying, 'failed'::character varying]::text[])", name: "scans_valid_status"
+    t.check_constraint "status::text = ANY (ARRAY['running'::character varying::text, 'completed'::character varying::text, 'partial'::character varying::text, 'failed'::character varying::text])", name: "scans_valid_status"
   end
 
   create_table "solid_queue_batch_executions", force: :cascade do |t|
@@ -276,6 +304,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_040000) do
 
   add_foreign_key "cost_snapshots", "environments"
   add_foreign_key "environments", "workspaces"
+  add_foreign_key "resource_group_memberships", "resource_groups", on_delete: :cascade
+  add_foreign_key "resource_group_memberships", "resources", on_delete: :cascade
+  add_foreign_key "resource_groups", "environments", on_delete: :cascade
   add_foreign_key "resources", "environments"
   add_foreign_key "scans", "environments"
   add_foreign_key "solid_queue_batch_executions", "solid_queue_batches", column: "batch_id", on_delete: :cascade
