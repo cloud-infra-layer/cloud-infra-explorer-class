@@ -126,7 +126,7 @@ class DashboardController < ApplicationController
       "#{resources.size} #{resources.one? ? 'bucket' : 'buckets'} · #{number_with_delimiter(objects)} objects"
     when "databases"
       engines = resources.map { |resource| resource.metadata.to_h["engine"].presence }.compact.uniq
-      labels = engines.map { |engine| DATABASE_ENGINE_LABELS.fetch(engine.to_s.downcase) { engine.to_s.capitalize } }
+      labels = engines.map { |engine| DATABASE_ENGINE_LABELS.fetch(engine.to_s.downcase) { engine.to_s.capitalize } }.uniq.sort
       labels.any? ? "#{resources.size} instances · #{labels.join(', ')}" : "#{resources.size} instances"
     when "ai"
       active = resources.count { |resource| resource.metadata.to_h["lifecycle_status"].to_s == "ACTIVE" }

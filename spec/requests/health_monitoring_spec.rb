@@ -12,7 +12,7 @@ RSpec.describe "System health signals and inventory filtering", type: :request d
     expect(health_panel).not_to be_nil
     expect(health_panel.at_css(".health-panel-header .health-pill")).to be_nil
     expect(health_panel.text).to include("1 critical", "2 warnings", "AWS Bedrock spend accelerating", "demo-app-db", "Demo staging server")
-    expect(doc.at_css("a.category-card[href*='databases']").text).to include("PostgreSQL, MySQL")
+    expect(doc.at_css("a.category-card[href*='databases']").text).to include("MySQL, PostgreSQL")
 
     get resources_path(health: "at_risk")
     expect(response).to have_http_status(:ok)
