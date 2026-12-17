@@ -16,8 +16,7 @@ When("I filter by {string}") do |category|
   }
 
   if category == "All categories"
-    query = find_field("Search resources").value
-    visit resources_path(q: query.presence)
+    find(".inventory-categories a", text: "All categories", visible: :all).click
   else
     key = mapping.fetch(category)
     find(".inventory-categories a", text: category, visible: :all).click
