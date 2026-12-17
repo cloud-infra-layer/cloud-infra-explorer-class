@@ -191,11 +191,11 @@ bin/rails db:prepare
 bin/rails db:seed
 ```
 
-`db:prepare` creates the local database and loads the schema. `db:seed` loads fictional `us-east-1` resources and monthly spend snapshots into the read-only `Sample Environment` for Demo Mode (no AWS credentials required; rerunning seeds is idempotent while keeping Demo Mode pin/hide changes isolated to each user's HTTP session).
+`db:prepare` creates the local database and loads the schema. `db:seed` loads fictional `us-east-1` resources, monthly spend snapshots (including the Nov 2026 `Amazon Bedrock` spend trend), and 3 seeded `ResourceGroup` stacks into the read-only `Sample Environment` for Demo Mode (no AWS credentials required; rerunning seeds is idempotent while keeping Demo Mode pin/hide changes isolated to each user's HTTP session).
 
 ### 6. Configure OAuth and AWS (Optional for Live Accounts)
 
-To run with only Demo Mode (`Sample Environment`), only OAuth credentials (or local test helpers) are needed. To enable live cross-account AWS scanning locally or on Heroku, configure the following environment variables:
+To evaluate Guest Demo Mode (`Sample Environment`) locally, neither OAuth keys nor AWS credentials are required. To sign in locally and enable live cross-account AWS scanning locally or on Heroku, configure the following environment variables:
 
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: Google OAuth2 app credentials (`/auth/google_oauth2/callback`)
 - `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth app credentials (`/auth/github/callback`)
@@ -291,7 +291,7 @@ bin/rails test
 ```bash
 bundle exec cucumber
 ```
-*(29 acceptance scenarios covering guest Demo Mode, OAuth login, AWS account onboarding & Billing IAM Access diagnostics, system health signals, resource groups, account-wide Cost Explorer, inventory search/category/region/health filters, pin/hide/restore, and successful/failed async manual scans with mocked AWS.)*
+*(29 acceptance scenarios covering guest Demo Mode, OAuth login, AWS account onboarding & Billing IAM Access diagnostics, system health signals, resource groups, account-wide Cost Explorer, inventory search/category/region filters, pin/hide/restore, and successful/failed async manual scans with mocked AWS.)*
 
 **4. Rails system-test runner**:
 

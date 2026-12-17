@@ -754,7 +754,7 @@ optional `category`, `visibility` (`all`|`visible`|`hidden`), and `pinned` filte
 - **Cloud connections (`Environment`):**
   Non-demo environments belong to a `Workspace` and store `aws_account_id`, `role_arn`, `external_id`, `enabled_regions` (`jsonb`), `connection_status`, and `last_cost_synced_at`.
 - **Demo isolation:**
-  The seeded `"Sample Environment"` environment (`demo: true`, `workspace_id: nil`) is displayed when a workspace has zero connected live accounts. Pin and hide actions in Demo Mode persist only in the user's HTTP session (`session[:demo_pinned_ids]`, `session[:demo_hidden_ids]`) without mutating PostgreSQL demo records.
+  The seeded `"Sample Environment"` environment (`demo: true`, `workspace_id: nil`) is served directly to unauthenticated guests on `/`, `/resources`, and `/groups/:id` (for demo groups), as well as to signed-in workspaces with zero connected live accounts. Pin and hide actions in Demo Mode persist only in the user's HTTP session (`session[:demo_pinned_ids]`, `session[:demo_hidden_ids]`) without mutating PostgreSQL demo records. Live environments, `/environments`, `/scans`, and custom `ResourceGroup` writes remain strictly authenticated via `require_authentication`.
 
 ## 8.2 Cross-Account Credentials & Account-Wide Discovery
 - `CloudProvider::AwsCredentials` assumes customer read-only IAM roles via `sts:AssumeRole` with server-enforced per-workspace `sts:ExternalId` (user-supplied `external_id` params are ignored, and editing an account's `role_arn` re-verifies STS and rejects cross-account swaps; STS control-plane calls default to `ENV["AWS_REGION"]` / `"us-east-1"`, see `config/aws/cloudformation-readonly-role.yaml` and `config/aws/read-only-policy.json`). When `SANDBOX_DEMO_ROLE_ARN` and `SANDBOX_DEMO_EXTERNAL_ID` are set, `CloudProvider::AwsCredentials` substitutes `SANDBOX_DEMO_EXTERNAL_ID` only for exact `SANDBOX_DEMO_ROLE_ARN` matches during STS calls without storing it in PostgreSQL or rendering it in HTML views.
@@ -764,3 +764,24 @@ optional `category`, `visibility` (`all`|`visible`|`hidden`), and `pinned` filte
   - `s3` runs once per account (`filter_s3_region: false`), prioritizing regions proven accessible by EC2/RDS before fallback candidates and recording each bucket's `bucket_region`.
   - `CloudProvider::Adapter` batches CloudWatch metrics with `get_metric_data`, limits Bedrock discovery to custom models, provisioned throughputs, and CloudWatch-invoked foundation models, and maps AWS `AccessDenied` / `UnauthorizedOperation` errors to safe permission-denied messages so Overview surfaces `"No read access"` instead of `"0 resources"`.
 - `EnvironmentScanJob` runs scans asynchronously via `Solid Queue` (dedicated `worker` dyno running `bundle exec ./bin/jobs` in production via `Procfile`, or optional `SOLID_QUEUE_IN_PUMA=true` for single-process local development) guarded by a partial unique DB index on `scans` (`WHERE status = 'running'`), while the dashboard locks the refresh control (`Scanning…`), polls until completion, shows a transient centered toast notification, and syncs `MONTHLY` Cost Explorer snapshots via `CostSync` subject to a 12-hour cooldown (`sync_costs: true`).
+
+---
+
+# 9. Project Launch Extensions: Health Signals, Resource Groups & Cost Explorer Hardening
+
+## 9.1 Cost Explorer Access & Labeling
+- `CloudProvider::Adapter#list_costs` classifies `AccessDeniedException` as `cost_access_denied` with a safe message instructing operators to activate **IAM user and role access to Billing information** in AWS Billing Account Settings, open Cost Explorer once, and permit `ce:GetCostAndUsage`.
+- `ScanCoordinator#call` treats `cost_errors` as `partial` (when inventory succeeded) rather than `completed`, preserving previously stored `cost_snapshots`.
+- `ResourcesHelper.cost_series_legend_label_for` normalizes Cost Explorer `service_code` values without double-prefixing `"AWS "` (e.g., `"AWS Cost Explorer"`, `"AWS Glue"`, `"AWS CloudWatch"`), while `app/views/dashboard/_cost_chart.html.erb` uses precision-aware Y-axis scaling and `COST_SERIES_FALLBACK_COLORS` for multi-service live accounts.
+
+## 9.2 System Health Evaluation (`HealthEvaluator`)
+- `HealthEvaluator` (`app/services/health_evaluator.rb`) evaluates stored PostgreSQL state only (no AWS calls, no persisted findings table):
+  - **Account-level (Overview only, `include_account_signals: true`):** MoM total and fastest-service spend acceleration from the last two `cost_snapshots` periods, plus live `connection_status == "error"` or `failed` / `partial` scans (Demo Mode is never marked stale or failed).
+  - **Resource-level (Overview & Group member rollups):** At most one finding per resource (`ec2` stopped checked before running-idle `< 5%` CPU, `Float` CPU parsing for `>= 75%` warning / `>= 90%` critical, `rds` Single-AZ warning and degraded-status critical, zero false missing-metric warnings on `s3` or `bedrock`).
+  - Findings sort deterministically (`critical` before `warning`, cost trajectory before resource findings, `partial` scan last) and cap at 5 on Overview; `/resources` supports `?health=at_risk` deep links from Overview without cluttering the filter bar.
+
+## 9.3 Enterprise Resource Groups (`ResourceGroup` & `ResourceGroupMembership`)
+- `ResourceGroup` (`application`, `pipeline`, `blueprint`) and `ResourceGroupMembership` (`role_label`, `position`, `notes`) group resources across services into role-ordered views (`/groups/:id`) with architecture notes.
+- Both foreign keys (`resource_groups.environment_id`, `resource_group_memberships.resource_group_id`, `resource_group_memberships.resource_id`) enforce `ON DELETE CASCADE`, and `EnvironmentsController#destroy` deletes memberships and groups before resources so SQL `delete_all` reconciliation and account disconnects never violate constraints.
+- Group cost rollups (`ResourceGroup.member_cost_summary`) sum only `metadata["estimated_monthly_cost_usd"]` across member resources (including Bedrock), counting unestimated members without touching account-wide `cost_snapshots`.
+- Group reads and writes are strictly scoped (`Environment.demo` read-only for guests; `current_workspace.environments.live` for authenticated CRUD).

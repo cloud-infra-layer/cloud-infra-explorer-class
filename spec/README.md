@@ -71,8 +71,14 @@ does not load Minitest's `test_helper.rb` or runner.
 | `spec/requests/resource_personalization_spec.rb` | Resource personalization controller tests | Feature-flagged PATCH actions, disabled configuration, repeatability, field restrictions, restoration, and CSRF protection |
 | `spec/requests/resource_visibility_spec.rb` | Resource visibility controller tests | Visible/hidden filtering, combined search/category filters, pinned ordering, and visible-only dashboard counts |
 | `spec/services/cloud_provider/adapter_spec.rb` | EC2 and S3 adapter tests | Seven-field normalization, stable identities, metadata allowlists, regions, pagination, invalid input, credential/API/network errors, empty results, and partial-service survival |
-| `spec/services/scan_coordinator_spec.rb` | ScanCoordinator tests | Persisted scan lifecycle, real resource synchronization, counts, repeatability, personalization, partial/failed discovery, safe errors, and input validation |
-| `spec/requests/scans_spec.rb` | Scans controller tests | Access guards, credential failures, input validation, CSRF, HTTP-to-database integration, feedback, and dashboard refresh presentation |
+| `spec/services/scan_coordinator_spec.rb` | ScanCoordinator tests | Persisted scan lifecycle, real resource synchronization, counts, repeatability, personalization, partial/failed discovery, cost error status, safe errors, and input validation |
+| `spec/requests/scans_spec.rb` | Scans controller tests | Access guards, credential failures, Cost Explorer denial/unavailability remediation, input validation, CSRF, HTTP-to-database integration, feedback, and dashboard refresh presentation |
+| `spec/requests/sessions_spec.rb` | Auth & guest Demo Mode | Unauthenticated guest access to `/` and `/resources`, session-only demo pin/hide isolation, protected `/environments` and `/scans`, and Google/GitHub OAuth login/logout |
+| `spec/services/health_evaluator_spec.rb` | Additional RSpec coverage | EC2/RDS health thresholds, single-finding-per-resource deduplication, cost MoM surge ranking, partial scan priority, Overview 5-item cap, and account vs. member signal separation |
+| `spec/requests/health_monitoring_spec.rb` | Additional RSpec coverage | Overview posture badge, `?health=at_risk` inventory filtering, safe HTTPS `console_url` filtering, `$0` Cost Explorer Y-axis ticks, and non-doubled `"AWS ..."` labels |
+| `spec/models/resource_group_spec.rb` | Additional RSpec coverage | Enterprise `group_type` validation, cross-environment rejection, member-only cost estimates (including Bedrock), and `ON DELETE CASCADE` under `ResourceSync` `delete_all` |
+| `spec/requests/resource_groups_spec.rb` | Additional RSpec coverage | Guest read-only demo group views, workspace/IDOR isolation, live group CRUD + member assignment/removal, HTML escaping, and safe environment disconnect |
+| `spec/helpers/resources_helper_spec.rb` | Additional RSpec coverage | Cost Explorer `service_code` label normalization (no `"AWS AWS ..."` double prefix) and distinct fallback chart color assignment |
 
 The ResourceSync specs also exercise input immutability, clearing optional fields,
 null-region duplicates, destroyed environments, and rollback after both model
