@@ -302,6 +302,29 @@ RSpec.describe CloudProvider::Adapter do
     expect(result[:errors].first).to include(resource_type: "cost", code: "cost_unavailable")
   end
 
+  it "returns a safe cost_access_denied error with Billing IAM Access guidance on AccessDeniedException" do
+    ce = Aws::CostExplorer::Client.new(region: "us-east-1", stub_responses: true)
+    ce.stub_responses(
+      :get_cost_and_usage,
+      Aws::CostExplorer::Errors::AccessDeniedException.new(nil, "User arn:aws:iam::123456789012:role/SecretRole is not authorized")
+    )
+
+    cost_adapter = described_class.new(cost_explorer_client_factory: -> { ce })
+    result = cost_adapter.list_costs(
+      provider: "aws",
+      start_date: "2026-01-01",
+      end_date: "2026-12-03",
+      granularity: "MONTHLY"
+    )
+
+    expect(result[:costs]).to be_empty
+    error = result[:errors].first
+    expect(error).to include(resource_type: "cost", code: "cost_access_denied")
+    expect(error[:message]).to include("denied read access", "IAM user and role access to Billing information", "ReadOnlyAccess", "Cost Explorer")
+    expect(error[:message]).not_to include("SecretRole", "123456789012")
+    expect(described_class.permission_denied_message?(error[:message])).to be(true)
+  end
+
   it "tolerates region-scoped SCP denials when EC2/S3 succeed in an allowed region, while reporting service-wide denials" do
     denied_ec2 = Aws::EC2::Client.new(region: "ap-northeast-1", stub_responses: true)
     denied_ec2.stub_responses(:describe_instances, "UnauthorizedOperation")

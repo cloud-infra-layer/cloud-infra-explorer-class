@@ -18,25 +18,14 @@
     </div>
     <button type="button" class="toast-close" aria-label="Dismiss scan notification" data-action="toast#close">&times;</button>
   </div>
-<% elsif flash[:notice].present? %>
-  <div class="toast-popup toast-popup--notice" role="status" data-controller="toast" data-toast-auto-dismiss-value="true">
-    <div class="toast-popup-body"><%= flash[:notice] %></div>
-    <button type="button" class="toast-close" aria-label="Dismiss notification" data-action="toast#close">&times;</button>
-  </div>
-<% elsif flash[:alert].present? %>
-  <div class="toast-popup toast-popup--alert" role="alert" data-controller="toast">
-    <div class="toast-popup-body"><%= flash[:alert] %></div>
-    <button type="button" class="toast-close" aria-label="Dismiss alert" data-action="toast#close">&times;</button>
-  </div>
+<% else %>
+  <%= render "shared/flash_toast" %>
 <% end %>
 
 <% if @demo_mode %>
-  <section class="demo-banner" aria-label="Demo mode notice">
-    <div>
-      <strong>Demo Mode:</strong> Showing sample infrastructure and spend trends. Connect your cloud account to view live resources.
-    </div>
-    <%= link_to "Connect Account", new_environment_path, class: "inventory-button" %>
-  </section>
+  <%= render "shared/demo_banner",
+        signed_in_message: "Showing sample infrastructure and spend trends. Connect your cloud account to view live resources.",
+        guest_message: "Showing sample infrastructure and spend trends. Sign in with Google or GitHub to connect your cloud account." %>
 <% end %>
 
 <% if @connected_environment %>
@@ -69,15 +58,21 @@
 
       <% if @scan_enabled %>
         <%= render "scan_controls", environment: @connected_environment, scan_running: @scan_running %>
+      <% elsif @demo_mode %>
+        <%= button_to "Refresh resources", demo_scan_path,
+              method: :post,
+              class: "refresh-button",
+              form: { class: "scan-form", data: { turbo: false } } %>
       <% end %>
     </div>
 
     <div class="account-update">
       <span class="update-label"><%= @scan_running ? "● Scan in progress" : "● Last successful scan" %></span>
 
-      <% if @last_successful_scan %>
-        <%= time_tag @last_successful_scan.completed_at,
-          @last_successful_scan.completed_at.in_time_zone.strftime("%b %-d, %Y at %-I:%M %p") %>
+      <% last_scan_time = @last_successful_scan&.completed_at || @demo_last_scanned_at %>
+      <% if last_scan_time %>
+        <%= time_tag last_scan_time,
+          last_scan_time.in_time_zone.strftime("%b %-d, %Y at %-I:%M %p") %>
       <% else %>
         <span>—</span>
       <% end %>
@@ -86,6 +81,55 @@
 <% elsif @scan_enabled %>
   <section class="connected-account-card" aria-label="Selected environment">
     <p class="empty-state">No accounts are configured.</p>
+  </section>
+<% end %>
+
+<% env_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
+
+<% if @connected_environment && @health_report %>
+  <section class="content-panel health-panel" aria-label="System health">
+    <div class="health-panel-header">
+      <div>
+        <h2 class="health-panel-title">System Health</h2>
+        <p class="health-panel-subtitle">
+          <% if @health_report[:total_count].zero? %>
+            No active risk signals
+          <% else %>
+            <%= pluralize(@health_report[:critical_count], "critical") %> ·
+            <%= pluralize(@health_report[:warning_count], "warning") %>
+          <% end %>
+        </p>
+      </div>
+      <div class="health-panel-actions">
+        <% if @health_report[:total_count].positive? %>
+          <%= link_to "View at-risk resources", resources_path(env_query.merge(health: "at_risk")), class: "cost-chart-range" %>
+        <% end %>
+      </div>
+    </div>
+
+    <% if @health_report[:findings].any? %>
+      <ul class="health-findings-list">
+        <% @health_report[:findings].each do |finding| %>
+          <li class="health-finding health-finding--<%= finding[:severity] %>">
+            <div class="health-finding-main">
+              <span class="health-pill health-pill--<%= finding[:severity] %>"><%= finding[:severity].capitalize %></span>
+              <div>
+                <p class="health-finding-title"><%= finding[:title] %></p>
+                <p class="health-finding-reason"><%= finding[:reason] %></p>
+              </div>
+            </div>
+            <% target_href = if finding[:resource]
+                 resources_path(env_query.merge(health: "at_risk", q: finding[:resource].resource_id))
+               elsif finding[:category] == "cost"
+                 "#cost-explorer"
+               else
+                 resources_path(env_query)
+               end %>
+            <%= link_to(finding[:category] == "cost" ? "Review spend" : "Inspect", target_href, class: "cost-chart-range") %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
   </section>
 <% end %>
 
@@ -157,21 +201,75 @@
 <% elsif @cost_permission_denied %>
   <section id="cost-explorer" class="content-panel cost-panel" aria-labelledby="cost-overview-heading">
     <h2 id="cost-overview-heading">Cost Explorer</h2>
-    <p class="permission-badge">No read access. Grant <code>ce:GetCostAndUsage</code> to display monthly spend trends.</p>
+    <p class="permission-badge">No read access to Cost Explorer</p>
+    <p class="page-description">
+      Even with <code>ReadOnlyAccess</code>, AWS denies Cost Explorer until <strong>IAM user and role access to Billing information</strong> is activated in <strong>AWS Billing → Account settings</strong>, <strong>Cost Explorer</strong> is opened once to enable it, and <code>ce:GetCostAndUsage</code> is permitted.
+    </p>
+  </section>
+<% elsif @cost_unavailable %>
+  <section id="cost-explorer" class="content-panel cost-panel" aria-labelledby="cost-overview-heading">
+    <h2 id="cost-overview-heading">Cost Explorer</h2>
+    <p class="permission-badge">Cost Explorer data unavailable</p>
+    <p class="page-description">
+      Open <strong>Cost Explorer</strong> in <strong>AWS Billing and Cost Management</strong> to initialize it and allow up to 24 hours for AWS to populate monthly spend history.
+    </p>
   </section>
 <% end %>
 
-<div class="category-grid">
-  <% env_query = (@connected_environment && !@connected_environment.demo? && (params[:environment_id].present? || @live_environments.many?)) ? { environment_id: @connected_environment.id } : {} %>
-  <% Resource::CATEGORIES.each do |key, config| %>
-    <% insight = @category_insights.fetch(key) %>
-    <%= render "home/category_card",
-        path: resources_path(env_query.merge(category: key)),
-        category_key: key,
-        name: config.fetch(:label),
-        description: config.fetch(:description),
-        count: insight.fetch(:count),
-        permission_denied: insight.fetch(:permission_denied),
-        insight: insight.fetch(:insight) %>
-  <% end %>
-</div>
+<% if @connected_environment && (@stack_cards.any? || @demo_mode || user_signed_in?) %>
+  <section class="content-panel stacks-panel" aria-label="Resource groups">
+    <div class="health-panel-header">
+      <h2 class="health-panel-title">Resource Groups</h2>
+      <% new_group_href = @demo_mode ? new_resource_group_path : new_resource_group_path(environment_id: @connected_environment.id) %>
+      <%= link_to "+ New group", new_group_href, class: "cost-chart-range" %>
+    </div>
+
+    <% if @stack_cards.empty? %>
+      <p class="empty-state">No resource groups yet.</p>
+    <% else %>
+      <div class="stack-grid">
+        <% @stack_cards.each do |card| %>
+          <% group = card[:group] %>
+          <% health = card[:health] %>
+          <%= link_to resources_path(env_query.merge(group_id: group.id)), class: "stack-card" do %>
+            <div class="stack-card-top">
+              <h3 class="stack-card-title"><%= group.name %></h3>
+              <span class="health-pill health-pill--<%= health[:posture] %>">
+                <%= health[:total_count].zero? ? "Healthy" : pluralize(health[:total_count], "risk") %>
+              </span>
+            </div>
+            <% if group.summary.present? %>
+              <p class="stack-card-summary"><%= group.summary %></p>
+            <% end %>
+            <p class="stack-card-meta">
+              <span><%= pluralize(card[:member_count], "resource") %></span>
+              <% if card[:service_counts].any? %>
+                <span>· <%= card[:service_counts].map { |svc, count| "#{count} #{service_label(svc)}" }.join(" · ") %></span>
+              <% end %>
+            </p>
+            <p class="stack-card-cost"><%= format_stack_cost_summary(card[:cost_summary]) %></p>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+<% end %>
+
+<section class="content-panel categories-panel" aria-label="Service categories">
+  <div class="health-panel-header">
+    <h2 class="health-panel-title">Service Categories</h2>
+  </div>
+  <div class="category-grid">
+    <% Resource::CATEGORIES.each do |key, config| %>
+      <% insight = @category_insights.fetch(key) %>
+      <%= render "home/category_card",
+          path: resources_path(env_query.merge(category: key)),
+          category_key: key,
+          name: config.fetch(:label),
+          description: config.fetch(:description),
+          count: insight.fetch(:count),
+          permission_denied: insight.fetch(:permission_denied),
+          insight: insight.fetch(:insight) %>
+    <% end %>
+  </div>
+</section>

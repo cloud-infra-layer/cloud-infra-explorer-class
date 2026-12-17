@@ -66,7 +66,7 @@ RSpec.describe "Browsing stored inventory", type: :feature do
     within(".category-grid") { click_link "Compute" }
 
     expect(page).to have_current_path(resources_path(category: "compute"))
-    expect(page).to have_css(".inventory-category.is-active", text: "Compute")
+    expect(page).to have_css(".filter-token", text: "Compute")
     expect(page).not_to have_css("h1")
     within("table.resource-table") do
       expect(page).to have_css("tbody tr", count: 1)
@@ -78,7 +78,7 @@ RSpec.describe "Browsing stored inventory", type: :feature do
     visit resources_path(category: "storage")
 
     expect(page).to have_current_path(resources_path(category: "storage"))
-    expect(page).to have_css(".inventory-category.is-active", text: "Storage")
+    expect(page).to have_css(".filter-token", text: "Storage")
     expect(page).not_to have_css("h1")
     within("table.resource-table") do
       expect(page).to have_css("tbody tr", count: 1)
@@ -89,7 +89,7 @@ RSpec.describe "Browsing stored inventory", type: :feature do
     click_link "Back to overview"
     expect(page).to have_current_path(root_path)
     within(".category-grid") { click_link "Storage" }
-    expect(page).to have_css(".inventory-category.is-active", text: "Storage")
+    expect(page).to have_css(".filter-token", text: "Storage")
   end
 
   it "keeps an empty category accessible beside populated inventory" do

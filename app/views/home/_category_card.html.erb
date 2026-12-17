@@ -1,7 +1,7 @@
 <%= link_to path, class: "content-panel category-card" do %>
   <div class="category-card-header">
     <span class="category-icon" aria-hidden="true"><%= category_icon(category_key) %></span>
-    <h2><%= name %></h2>
+    <h3><%= name %></h3>
   </div>
   <% if local_assigns[:permission_denied] %>
     <p class="permission-badge">No read access</p>

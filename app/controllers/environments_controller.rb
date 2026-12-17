@@ -92,6 +92,9 @@ class EnvironmentsController < ApplicationController
   def destroy
     name = @environment.name
     Environment.transaction do
+      group_ids = ResourceGroup.where(environment_id: @environment.id).select(:id)
+      ResourceGroupMembership.where(resource_group_id: group_ids).delete_all
+      ResourceGroup.where(environment_id: @environment.id).delete_all
       Resource.where(environment_id: @environment.id).delete_all
       Scan.where(environment_id: @environment.id).delete_all
       CostSnapshot.where(environment_id: @environment.id).delete_all

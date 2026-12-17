@@ -40,6 +40,8 @@ class ApplicationController < ActionController::Base
   end
 
   def workspace_live_environments
+    return Environment.none unless user_signed_in?
+
     @workspace_live_environments ||= current_workspace.environments.live.order(:name, :id)
   end
 
@@ -50,8 +52,6 @@ class ApplicationController < ActionController::Base
   end
 
   def current_environment
-    return nil unless user_signed_in?
-
     @connected_environment ||= resolve_selected_environment(params[:environment_id])
   end
 
@@ -83,5 +83,44 @@ class ApplicationController < ActionController::Base
     end
 
     Environment.demo.order(:id).first
+  end
+
+  def sanitized_inventory_filters(selected_environment:, live_environments:)
+    filters = {}
+    env_id = params[:environment_id].presence
+    if env_id && user_signed_in? && current_workspace.environments.live.exists?(id: env_id)
+      filters[:environment_id] = env_id.to_i
+    elsif selected_environment && !selected_environment.demo? && live_environments&.many?
+      filters[:environment_id] = selected_environment.id
+    end
+
+    query = params[:q]
+    filters[:q] = query.strip if query.is_a?(String) && query.strip.present?
+    filters[:service] = params[:service] if Resource::SERVICES.include?(params[:service])
+
+    region = params[:region].is_a?(String) ? params[:region].strip.presence : nil
+    filters[:region] = region if region.present?
+
+    visibility = params[:visibility].is_a?(String) ? params[:visibility].strip.presence : nil
+    filters[:visibility] = visibility if visibility.present? && visibility != "all" && %w[all visible hidden].include?(visibility)
+
+    filters[:pinned] = "1" if params[:pinned].to_s.in?(%w[1 true])
+    filters[:health] = "at_risk" if params[:health].to_s.strip == "at_risk"
+    raw_group_id = params[:group_id].to_s.strip
+    if raw_group_id.match?(/\A\d+\z/)
+      filters[:group_id] = raw_group_id.to_i
+    elsif raw_group_id.match?(/\Ademo-\d+\z/)
+      filters[:group_id] = raw_group_id
+    end
+
+    categories = (Array(params[:categories]) + (params[:category].present? ? [ params[:category] ] : []))
+      .map(&:to_s).uniq.select { |key| Resource::CATEGORIES.key?(key) }
+    if categories.size == 1
+      filters[:category] = categories.first
+    elsif categories.size > 1
+      filters[:categories] = categories
+    end
+
+    filters
   end
 end

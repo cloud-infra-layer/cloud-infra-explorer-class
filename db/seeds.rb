@@ -135,7 +135,7 @@ demo_cost_amounts = {
   ],
   "Amazon Bedrock" => [
     9.50, 14.20, 12.80, 18.40, 22.10, 19.60, 28.50, 34.20,
-    31.00, 42.80, 48.50, 44.10, 55.20, 61.40, 58.00, 67.25
+    31.00, 42.80, 48.50, 44.10, 55.20, 61.40, 58.00, 87.00
   ]
 }
 
@@ -199,6 +199,48 @@ Environment.transaction do
       )
       snapshot.assign_attributes(period_end: month.fetch(:period_end), amount: amount, currency: "USD")
       snapshot.save!
+    end
+  end
+
+  demo_groups = [
+    {
+      name: "3-Tier Web Application",
+      summary: "Web tier backed by Single-AZ PostgreSQL and static S3 assets.",
+      members: [
+        %w[ec2 i-0123456789abcdef0],
+        %w[rds demo-app-db],
+        %w[s3 course-explorer-demo-assets]
+      ]
+    },
+    {
+      name: "Async Worker & Log Pipeline",
+      summary: "Background worker writing logs and periodic backups to S3.",
+      members: [
+        %w[ec2 i-0123456789abcdef1],
+        %w[s3 course-explorer-demo-logs],
+        %w[s3 course-explorer-demo-backups]
+      ]
+    },
+    {
+      name: "GenAI Inference Lab",
+      summary: "Bedrock foundation models paired with an analytics database.",
+      members: [
+        %w[bedrock amazon.nova-lite-v1:0],
+        %w[bedrock anthropic.claude-3-haiku-20240307-v1:0],
+        %w[rds demo-analytics-db]
+      ]
+    }
+  ]
+
+  resources_by_key = environment.resources.index_by { |r| [ r.service, r.resource_id ] }
+  demo_groups.each do |group_attrs|
+    group = environment.resource_groups.find_or_initialize_by(name: group_attrs.fetch(:name))
+    group.assign_attributes(summary: group_attrs.fetch(:summary))
+    group.save!
+
+    group_attrs.fetch(:members).each do |service, resource_id|
+      resource = resources_by_key.fetch([ service, resource_id ])
+      group.resource_group_memberships.find_or_create_by!(resource: resource)
     end
   end
 end

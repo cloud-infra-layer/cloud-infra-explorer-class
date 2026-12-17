@@ -15,6 +15,7 @@ class Environment < ApplicationRecord
 
   belongs_to :workspace, optional: true
   has_many :resources, dependent: :restrict_with_error
+  has_many :resource_groups, dependent: :restrict_with_error
   has_many :scans, dependent: :restrict_with_error
   has_many :cost_snapshots, dependent: :restrict_with_error
 

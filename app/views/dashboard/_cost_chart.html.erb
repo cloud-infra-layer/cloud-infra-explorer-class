@@ -1,7 +1,8 @@
 <% periods = cost_chart.fetch(:periods) %>
 <% series = cost_chart.fetch(:series) %>
-<% max_value = series.flat_map { |row| row.fetch(:values) }.max.to_f %>
-<% max_value = 1.0 if max_value <= 0 %>
+<% raw_max = series.flat_map { |row| row.fetch(:values) }.max.to_f %>
+<% max_value = raw_max <= 0 ? 4.0 : raw_max %>
+<% tick_precision = max_value < 4.0 ? 2 : 0 %>
 <% padding_left = 52 %>
 <% padding_right = 16 %>
 <% padding_top = 16 %>
@@ -28,7 +29,7 @@
       <% y = padding_top + plot_height - (fraction * plot_height) %>
       <line x1="<%= padding_left %>" y1="<%= y %>" x2="<%= chart_width - padding_right %>" y2="<%= y %>" class="cost-chart-grid" />
       <text x="<%= padding_left - 8 %>" y="<%= y + 4 %>" text-anchor="end" class="cost-chart-label">
-        $<%= number_with_precision(max_value * fraction, precision: 0) %>
+        $<%= number_with_precision(max_value * fraction, precision: tick_precision) %>
       </text>
     <% end %>
 
@@ -42,8 +43,8 @@
       </text>
     <% end %>
 
-    <% series.each do |row| %>
-      <% color = cost_series_color(row.fetch(:service_code)) %>
+    <% series.each_with_index do |row, series_index| %>
+      <% color = cost_series_color(row.fetch(:service_code), index: series_index) %>
       <% legend = cost_series_legend_label(row.fetch(:service_code), provider: row.fetch(:provider)) %>
       <% points = row.fetch(:values).each_with_index.map do |value, index|
            x = padding_left + (periods.size == 1 ? plot_width / 2.0 : index * (plot_width.to_f / (periods.size - 1)))
@@ -82,9 +83,9 @@
   </svg>
 
   <ul class="cost-chart-legend">
-    <% series.each do |row| %>
+    <% series.each_with_index do |row, series_index| %>
       <li>
-        <span class="cost-chart-swatch" style="background: <%= cost_series_color(row.fetch(:service_code)) %>"></span>
+        <span class="cost-chart-swatch" style="background: <%= cost_series_color(row.fetch(:service_code), index: series_index) %>"></span>
         <%= cost_series_legend_label(row.fetch(:service_code), provider: row.fetch(:provider)) %>
       </li>
     <% end %>

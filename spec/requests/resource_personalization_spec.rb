@@ -97,12 +97,14 @@ RSpec.describe "Resource personalization writes", type: :request do
 
   it "stores pin and hide state only in session when the workspace is in Demo Mode" do
     environment.destroy!
-    demo_env = Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    demo_env = Environment.demo.order(:id).first || Environment.create!(name: "Sample Environment", provider: "aws", region: "us-east-1", demo: true)
+    Resource.where(environment_id: demo_env.id).delete_all
     demo_web = demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo-web", name: "Alpha Web", metadata: {})
     demo_other = demo_env.resources.create!(provider: "aws", service: "ec2", resource_id: "i-demo-other", name: "Aaa Other", metadata: {})
 
     patch pin_resource_path(demo_web)
     expect(response).to have_http_status(:see_other)
+    expect(flash[:notice]).to eq("Resource pinned for this session.")
     expect(demo_web.reload).to have_attributes(pinned: false, hidden: false)
 
     get resources_path
@@ -111,6 +113,7 @@ RSpec.describe "Resource personalization writes", type: :request do
     expect(names).to eq([ "Alpha Web", "Aaa Other" ])
 
     patch hide_resource_path(demo_web)
+    expect(flash[:notice]).to eq("Resource hidden from your current session.")
     expect(demo_web.reload).to have_attributes(pinned: false, hidden: false)
 
     get dashboard_path
@@ -122,7 +125,9 @@ RSpec.describe "Resource personalization writes", type: :request do
     expect(Nokogiri::HTML(response.body).css("tbody tr th").map { |c| c.text.strip }).to eq([ "Alpha Web" ])
 
     patch restore_resource_path(demo_web)
+    expect(flash[:notice]).to eq("Resource restored to your current session.")
     patch unpin_resource_path(demo_web)
+    expect(flash[:notice]).to eq("Resource unpinned for this session.")
     get resources_path(visibility: "visible")
     expect(Nokogiri::HTML(response.body).css("tbody tr th").map { |c| c.text.strip }).to eq([ "Aaa Other", "Alpha Web" ])
     expect(demo_other.reload).to have_attributes(pinned: false, hidden: false)

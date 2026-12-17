@@ -149,6 +149,13 @@ module CloudProvider
         return cost_failure("cost_unavailable", "Cost Explorer data is not yet available for this AWS account. Enable Cost Explorer in AWS Billing or retry later.")
       end
 
+      if access_denied_error?(error)
+        return cost_failure(
+          "cost_access_denied",
+          "AWS denied read access to Cost Explorer. Activate IAM user and role access to Billing information in AWS Billing Account Settings (required even with ReadOnlyAccess), open Cost Explorer once to enable it, and ensure ce:GetCostAndUsage is allowed."
+        )
+      end
+
       cost_failure("aws_api_error", safe_api_message(error, fallback: "AWS could not complete cost discovery. Check permissions, then retry."))
     rescue Seahorse::Client::NetworkingError
       cost_failure("network_error", "AWS could not be reached. Check your connection and retry.")
@@ -314,11 +321,15 @@ module CloudProvider
     end
 
     def safe_api_message(error, fallback:)
-      if ACCESS_DENIED_PATTERNS.any? { |pattern| error.class.name.include?(pattern) || error.code.to_s.include?(pattern) }
+      if access_denied_error?(error)
         return "AWS denied read access for this service. Check IAM role permissions and retry."
       end
 
       fallback
+    end
+
+    def access_denied_error?(error)
+      ACCESS_DENIED_PATTERNS.any? { |pattern| error.class.name.include?(pattern) || error.code.to_s.include?(pattern) }
     end
 
     def list_ec2(region, credentials)

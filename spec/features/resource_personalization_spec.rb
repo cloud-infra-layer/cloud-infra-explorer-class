@@ -29,7 +29,7 @@ RSpec.describe "Managing the shared inventory", type: :feature do
   it "pins, hides, restores, and unpins while retaining search and category chips" do
     visit resources_path(category: "compute", q: "team")
 
-    expect(page).to have_css(".inventory-category.is-active", text: "Compute")
+    expect(page).to have_css(".filter-token", text: "Compute")
     expect(page).to have_css("tbody", text: "Team web server")
     expect(page).not_to have_css("tbody", text: "Team assets")
     click_action("Pin", "Team web server")
@@ -39,7 +39,7 @@ RSpec.describe "Managing the shared inventory", type: :feature do
 
     fill_in "Search resources", with: "web"
     click_button "Search"
-    expect(page).to have_css(".inventory-category.is-active", text: "Compute")
+    expect(page).to have_css(".filter-token", text: "Compute")
 
     click_action("Hide", "Team web server")
     expect(page).to have_css('[role="status"]', text: "Resource hidden")
@@ -79,16 +79,16 @@ RSpec.describe "Managing the shared inventory", type: :feature do
 
   it "lets users multi-select categories from the inventory chips" do
     visit resources_path
-    click_link "Compute"
+    find(".inventory-categories a", text: "Compute", visible: :all).click
     expect(page).to have_current_path(resources_path(category: "compute"))
     expect(page).to have_css("tbody", text: "Team web server")
     expect(page).not_to have_css("tbody", text: "Team assets")
 
-    click_link "Storage"
+    find(".inventory-categories a", text: "Storage", visible: :all).click
     expect(page).to have_css("tbody", text: "Team web server")
     expect(page).to have_css("tbody", text: "Team assets")
-    expect(page).to have_css(".inventory-category.is-active", text: "Compute")
-    expect(page).to have_css(".inventory-category.is-active", text: "Storage")
+    expect(page).to have_css(".filter-token", text: "Compute")
+    expect(page).to have_css(".filter-token", text: "Storage")
   end
 
   it "keeps inventory readable while personalization writes are disabled" do

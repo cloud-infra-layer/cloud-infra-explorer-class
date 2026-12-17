@@ -300,4 +300,29 @@ RSpec.describe ScanCoordinator do
       amount: BigDecimal("42.75")
     )
   end
+
+  it "marks the scan as partial and preserves stored costs when Cost Explorer denies access" do
+    existing = environment.cost_snapshots.create!(
+      period_start: Date.new(2026, 11, 1),
+      period_end: Date.new(2026, 11, 30),
+      granularity: "MONTHLY",
+      service_code: "Amazon Elastic Compute Cloud - Compute",
+      amount: "19.99",
+      currency: "USD"
+    )
+    cost_error = {
+      resource_type: "cost",
+      code: "cost_access_denied",
+      message: "AWS denied read access to Cost Explorer."
+    }
+    expect(adapter).to receive(:list_costs).and_return(costs: [], errors: [ cost_error ])
+
+    scan = coordinator.call(resource_types: %w[ec2 s3], sync_costs: true).reload
+
+    expect(scan.status).to eq("partial")
+    expect(scan.created_count).to eq(2)
+    expect(scan.error_details).to eq([ cost_error.stringify_keys ])
+    expect(environment.reload.last_cost_synced_at).to be_nil
+    expect(environment.cost_snapshots.sole.amount).to eq(existing.amount)
+  end
 end

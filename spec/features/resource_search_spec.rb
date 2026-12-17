@@ -16,7 +16,7 @@ RSpec.describe "Searching stored resources", type: :feature do
     fill_in "Search resources", with: "WEB"
     click_button "Search"
     expect(page).to have_field("Search resources", with: "WEB")
-    expect(page).to have_css(".inventory-category.is-active", text: "Compute")
+    expect(page).to have_css(".filter-token", text: "Compute")
     within("tbody") do
       expect(page).to have_text("Web server")
       expect(page).not_to have_text("Web assets")
@@ -29,10 +29,10 @@ RSpec.describe "Searching stored resources", type: :feature do
 
     click_link "Clear search"
     expect(page).to have_field("Search resources", with: "")
-    expect(page).to have_css(".inventory-category.is-active", text: "Compute")
+    expect(page).to have_css(".filter-token", text: "Compute")
     expect(page).to have_css("tbody tr", count: 1)
 
-    within(".inventory-categories") { click_link "Storage" }
+    find(".inventory-categories a", text: "Storage", visible: :all).click
     expect(page).to have_css("tbody tr", count: 2)
   end
 end

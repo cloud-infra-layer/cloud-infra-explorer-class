@@ -1,0 +1,23 @@
+<% if (demo_prompt = flash[:demo_prompt]).present? %>
+  <% prompt = demo_prompt.with_indifferent_access %>
+  <div class="toast-popup toast-popup--demo" role="status" data-controller="toast">
+    <div class="toast-popup-body">
+      <p class="toast-popup-title">Demo Mode</p>
+      <p class="toast-popup-message"><%= prompt[:message] %></p>
+      <div class="toast-popup-actions">
+        <%= link_to prompt[:cta_label], prompt[:cta_path], class: "inventory-button" %>
+      </div>
+    </div>
+    <button type="button" class="toast-close" aria-label="Dismiss notification" data-action="toast#close">&times;</button>
+  </div>
+<% elsif flash[:notice].present? %>
+  <div class="toast-popup toast-popup--notice" role="status" data-controller="toast" data-toast-auto-dismiss-value="true">
+    <div class="toast-popup-body"><%= flash[:notice] %></div>
+    <button type="button" class="toast-close" aria-label="Dismiss notification" data-action="toast#close">&times;</button>
+  </div>
+<% elsif flash[:alert].present? %>
+  <div class="toast-popup toast-popup--alert" role="alert" data-controller="toast">
+    <div class="toast-popup-body"><%= flash[:alert] %></div>
+    <button type="button" class="toast-close" aria-label="Dismiss alert" data-action="toast#close">&times;</button>
+  </div>
+<% end %>

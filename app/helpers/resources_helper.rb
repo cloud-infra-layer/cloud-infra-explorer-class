@@ -46,11 +46,32 @@ module ResourcesHelper
     "Amazon Bedrock" => "#7c3aed"
   }.freeze
 
+  COST_SERIES_FALLBACK_COLORS = %w[
+    #2563eb
+    #059669
+    #d97706
+    #dc2626
+    #0891b2
+    #4f46e5
+    #be185d
+    #65a30d
+    #9333ea
+    #475569
+  ].freeze
+
   COST_SERIES_SHORT_LABELS = {
     "Amazon Elastic Compute Cloud - Compute" => "EC2",
     "Amazon Relational Database Service" => "RDS",
     "Amazon Simple Storage Service" => "S3",
-    "Amazon Bedrock" => "Bedrock"
+    "Amazon Bedrock" => "Bedrock",
+    "Amazon Simple Notification Service" => "SNS",
+    "Amazon Simple Queue Service" => "SQS",
+    "AmazonCloudWatch" => "CloudWatch",
+    "AWS Cost Explorer" => "Cost Explorer",
+    "AWS Data Transfer" => "Data Transfer",
+    "AWS Glue" => "Glue",
+    "AWS Key Management Service" => "KMS",
+    "AWS Secrets Manager" => "Secrets Manager"
   }.freeze
 
   COST_RANGE_OPTIONS = [
@@ -106,15 +127,156 @@ module ResourcesHelper
     end
   end
 
-  def cost_series_color(service_code)
-    COST_SERIES_COLORS.fetch(service_code) { "#526176" }
+  def cost_series_color(service_code, index: nil)
+    COST_SERIES_COLORS.fetch(service_code) do
+      offset = index || service_code.to_s.bytes.sum
+      COST_SERIES_FALLBACK_COLORS[offset % COST_SERIES_FALLBACK_COLORS.size]
+    end
   end
 
   def cost_series_short_label(service_code)
     COST_SERIES_SHORT_LABELS.fetch(service_code) { service_code.to_s }
   end
 
+  def self.cost_series_legend_label_for(service_code, provider: "aws")
+    provider_text = PROVIDER_LABELS.fetch(provider.to_s) { provider.to_s.upcase }
+    short = COST_SERIES_SHORT_LABELS.fetch(service_code) { service_code.to_s.strip }
+    return short if short.start_with?("#{provider_text} ")
+    return "#{provider_text} #{short.delete_prefix('Amazon ')}" if short.start_with?("Amazon ")
+    return "#{provider_text} #{short.delete_prefix('Amazon')}" if short.start_with?("Amazon")
+
+    "#{provider_text} #{short}"
+  end
+
   def cost_series_legend_label(service_code, provider: "aws")
-    "#{provider_label(provider)} #{cost_series_short_label(service_code)}"
+    ResourcesHelper.cost_series_legend_label_for(service_code, provider: provider)
+  end
+
+  def safe_console_url(resource)
+    raw = resource.console_url.to_s.strip
+    return nil if raw.empty?
+
+    uri = URI.parse(raw)
+    uri.is_a?(URI::HTTPS) && uri.host.present? ? uri.to_s : nil
+  rescue URI::InvalidURIError
+    nil
+  end
+
+  def resource_inline_summary(resource)
+    meta = resource.metadata || {}
+    parts = case resource.service
+    when "ec2"
+      cpu = meta["cpu_utilization_pct"].present? ? "#{meta['cpu_utilization_pct']}% CPU" : nil
+      cost = meta["estimated_monthly_cost_usd"].present? ? "$#{meta['estimated_monthly_cost_usd']}/mo" : nil
+      [ meta["instance_type"], meta["state"], cpu, cost ]
+    when "rds"
+      engine = [ meta["engine"], meta["engine_version"] ].compact_blank.join(" ")
+      az = case meta["multi_az"].to_s
+      when "true" then "Multi-AZ"
+      when "false" then "Single-AZ"
+      end
+      cost = meta["estimated_monthly_cost_usd"].present? ? "$#{meta['estimated_monthly_cost_usd']}/mo" : nil
+      [ engine.presence, meta["instance_class"], az, cost ]
+    when "s3"
+      objects = meta["object_count"].present? ? "#{ActiveSupport::NumberHelper.number_to_delimited(meta['object_count'].to_i)} objects" : nil
+      size = meta["size_bytes"].present? ? ActiveSupport::NumberHelper.number_to_human_size(meta["size_bytes"].to_i) : nil
+      [ objects, size ]
+    when "bedrock"
+      cost = meta["estimated_monthly_cost_usd"].present? ? "$#{meta['estimated_monthly_cost_usd']}/mo" : nil
+      [ meta["provider_name"], meta["lifecycle_status"], cost ]
+    else
+      []
+    end
+    parts.compact_blank.join(" · ")
+  end
+
+  def format_stack_cost_summary(cost_summary)
+    return "No member cost estimates" if cost_summary[:estimated_count].zero?
+
+    base = "$#{format('%.2f', cost_summary[:total_usd])}/mo est."
+    if cost_summary[:unestimated_count].positive?
+      "#{base} · #{cost_summary[:unestimated_count]} unestimated"
+    else
+      base
+    end
+  end
+
+  def active_inventory_filter_tokens(
+    listing_filters:,
+    selected_categories:,
+    category_filter_active:,
+    service:,
+    selected_group:,
+    selected_region:,
+    selected_health:,
+    visibility:,
+    pinned_only:
+  )
+    tokens = []
+    if selected_group
+      tokens << {
+        dimension: "Group",
+        label: selected_group.name,
+        remove_params: listing_filters.except(:group_id),
+        aria_label: "Remove Group #{selected_group.name} filter"
+      }
+    end
+    if service.present?
+      tokens << {
+        dimension: "Service",
+        label: service_label(service),
+        remove_params: listing_filters.except(:service),
+        aria_label: "Remove Service #{service_label(service)} filter"
+      }
+    elsif category_filter_active
+      selected_categories.each do |cat|
+        remaining = selected_categories - [ cat ]
+        next_params = listing_filters.except(:category, :categories)
+        if remaining.size == 1
+          next_params = next_params.merge(category: remaining.first)
+        elsif remaining.size > 1
+          next_params = next_params.merge(categories: remaining)
+        end
+        tokens << {
+          dimension: "Category",
+          label: category_label(cat),
+          remove_params: next_params,
+          aria_label: "Remove Category #{category_label(cat)} filter"
+        }
+      end
+    end
+    if selected_region.present?
+      tokens << {
+        dimension: "Region",
+        label: selected_region,
+        remove_params: listing_filters.except(:region),
+        aria_label: "Remove Region #{selected_region} filter"
+      }
+    end
+    if selected_health == "at_risk"
+      tokens << {
+        dimension: "Health",
+        label: "At risk",
+        remove_params: listing_filters.except(:health),
+        aria_label: "Remove Health At risk filter"
+      }
+    end
+    if visibility != "all"
+      tokens << {
+        dimension: "Visibility",
+        label: visibility.capitalize,
+        remove_params: listing_filters.except(:visibility),
+        aria_label: "Remove Visibility #{visibility} filter"
+      }
+    end
+    if pinned_only
+      tokens << {
+        dimension: "Pinned",
+        label: "Only pinned",
+        remove_params: listing_filters.except(:pinned),
+        aria_label: "Remove Pinned filter"
+      }
+    end
+    tokens
   end
 end

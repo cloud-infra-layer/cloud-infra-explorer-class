@@ -1,0 +1,10 @@
+<section class="demo-banner" aria-label="Demo mode notice">
+  <div>
+    <strong>Demo Mode:</strong> <%= user_signed_in? ? signed_in_message : guest_message %>
+  </div>
+  <% if user_signed_in? %>
+    <%= link_to "Connect Account", new_environment_path, class: "inventory-button" %>
+  <% else %>
+    <%= link_to "Sign in", login_path, class: "inventory-button" %>
+  <% end %>
+</section>

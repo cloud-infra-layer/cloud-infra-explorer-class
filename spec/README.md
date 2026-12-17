@@ -5,10 +5,11 @@ coverage. The existing `test/` Minitest suite remains supplementary regression
 coverage and is not removed. Maintain both suites where they cover shared behavior.
 Cucumber scenarios in `features/` provide additional acceptance coverage.
 
-RSpec now includes counterparts for AWS adapter discovery, ScanCoordinator,
-and manual scan requests, alongside inventory and personalization coverage.
-This is behavior coverage, not a claim of complete line coverage or exact parity
-with every Minitest case. Test execution and CI results must be verified separately.
+RSpec covers AWS adapter discovery, ScanCoordinator, manual scan requests,
+inventory and personalization, guest and OAuth sessions, health monitoring,
+and resource groups. The suites do not claim exact parity with every Minitest
+case. SimpleCov measures combined coverage across the three non-system suites;
+test execution and current CI results must still be verified separately.
 
 ## Setup and local execution
 
@@ -71,8 +72,14 @@ does not load Minitest's `test_helper.rb` or runner.
 | `spec/requests/resource_personalization_spec.rb` | Resource personalization controller tests | Feature-flagged PATCH actions, disabled configuration, repeatability, field restrictions, restoration, and CSRF protection |
 | `spec/requests/resource_visibility_spec.rb` | Resource visibility controller tests | Visible/hidden filtering, combined search/category filters, pinned ordering, and visible-only dashboard counts |
 | `spec/services/cloud_provider/adapter_spec.rb` | EC2 and S3 adapter tests | Seven-field normalization, stable identities, metadata allowlists, regions, pagination, invalid input, credential/API/network errors, empty results, and partial-service survival |
-| `spec/services/scan_coordinator_spec.rb` | ScanCoordinator tests | Persisted scan lifecycle, real resource synchronization, counts, repeatability, personalization, partial/failed discovery, safe errors, and input validation |
-| `spec/requests/scans_spec.rb` | Scans controller tests | Access guards, credential failures, input validation, CSRF, HTTP-to-database integration, feedback, and dashboard refresh presentation |
+| `spec/services/scan_coordinator_spec.rb` | ScanCoordinator tests | Persisted scan lifecycle, real resource synchronization, counts, repeatability, personalization, partial/failed discovery, cost error status, safe errors, and input validation |
+| `spec/requests/scans_spec.rb` | Scans controller tests | Access guards, credential failures, Cost Explorer denial/unavailability remediation, input validation, CSRF, HTTP-to-database integration, feedback, and dashboard refresh presentation |
+| `spec/requests/sessions_spec.rb` | Auth & guest Demo Mode | Unauthenticated guest access to `/` and `/resources`, session-only demo pin/hide isolation, protected `/environments` and `/scans`, and Google/GitHub OAuth login/logout |
+| `spec/services/health_evaluator_spec.rb` | Additional RSpec coverage | EC2/RDS health thresholds, single-finding-per-resource deduplication, cost MoM surge ranking, partial scan priority, Overview 5-item cap, and account vs. member signal separation |
+| `spec/requests/health_monitoring_spec.rb` | Additional RSpec coverage | Overview risk counts, `?health=at_risk` inventory filtering, Demo Mode `AWS Console` pop-up vs. live HTTPS `console_url` filtering, right-aligned `Health` popover, sorted DB engine labels, `$0` Cost Explorer Y-axis ticks, and non-doubled `"AWS ..."` labels |
+| `spec/models/resource_group_spec.rb` | Additional RSpec coverage | Name uniqueness validation, cross-environment rejection, member-only cost estimates (including Bedrock), and `ON DELETE CASCADE` under `ResourceSync` `delete_all` |
+| `spec/requests/resource_groups_spec.rb` | Additional RSpec coverage | Guest session-only demo group CRUD and simulated scans, workspace/IDOR isolation, live group CRUD + member checkbox selection on create/edit, HTML escaping, and safe environment disconnect |
+| `spec/helpers/resources_helper_spec.rb` | Additional RSpec coverage | Cost Explorer `service_code` label normalization (no `"AWS AWS ..."` double prefix) and distinct fallback chart color assignment |
 
 The ResourceSync specs also exercise input immutability, clearing optional fields,
 null-region duplicates, destroyed environments, and rollback after both model
@@ -133,17 +140,48 @@ form encoding cannot turn invalid input into an absent parameter with defaults.
 
 ## Remaining coverage and CI
 
-Existing Minitest tests remain unchanged as supplementary coverage. This audit
-closes the three identified service/request gaps, not every possible coverage gap:
-for example, standalone Environment validation and the verification CLI still have
-Minitest coverage without dedicated RSpec files. No line/branch percentage has been
-measured. Existing Cucumber scenarios cover basic browsing; the completed curation UI will need
-acceptance coverage for pin/hide/restore journeys. Backend request tests do not
-establish that those controls are available to users. Rails system-test jobs are
-configured, but `test/system/` currently contains no test cases.
+Minitest remains supplementary regression coverage; not every behavior has a
+dedicated RSpec counterpart. Cucumber covers inventory browsing and filtering,
+pin/unpin and hide/restore, guest access and OAuth onboarding, Cost Explorer,
+health monitoring, guest and live resource group CRUD, and manual scan success
+and failure. Guest session isolation, simulated refreshes, and combined filters also have RackTest Cucumber and request coverage; additional browser-level JavaScript checks would extend coverage beyond RackTest.
 
-GitHub Actions runs RSpec, Minitest, and Cucumber on pull requests and pushes to
-`main`. `bin/ci` also runs all three suites, alongside style/security checks and
-seed verification. CI tests use synthetic data and stubbed AWS responses; live
-sandbox verification is separate and uses authorized read-only credentials.
-Check the current commit's CI results before claiming that its tests pass.
+Rails system tests exercise manual scan loading-state feedback and
+duplicate-submission prevention at desktop and mobile viewport sizes. RackTest
+feature and acceptance tests do not independently establish JavaScript behavior
+or visual layout.
+
+GitHub Actions runs RSpec, Minitest, Cucumber, system tests, lint and security
+checks on pull requests and pushes to `main`. `bin/ci` runs the three non-system
+suites alongside style/security checks and seed verification. CI uses synthetic
+data and stubbed AWS responses; live sandbox verification is separate and uses
+authorized read-only credentials.
+
+### Project launch CI baseline
+
+[GitHub Actions CI run #196](https://github.com/cloud-infra-layer/cloud-infra-explorer-class/actions/runs/49971636673)
+passed for commit `1cc521a`, with the following results:
+
+| Suite or check | Result |
+|---|---|
+| RSpec | 322 examples, 0 failures |
+| Minitest | 150 runs, 1,672 assertions, 0 failures or errors |
+| Cucumber | 42 scenarios and 385 steps, all passed |
+| Merged SimpleCov line coverage | 93.05% (91.00% project minimum) |
+| Rails system tests, lint and security checks | Passed |
+
+This is a point-in-time result for the linked commit, not a claim that later commits
+have passed. The coverage percentage combines the three non-system suites.
+
+## SimpleCov merged coverage
+
+SimpleCov is configured in `.simplecov` and loaded by `test/test_helper.rb`,
+`spec/spec_helper.rb`, and `features/support/env.rb`. Running `bin/rails test`,
+`bundle exec rspec`, and `bundle exec cucumber` sequentially within one hour
+merges all three suites into `coverage/index.html` and `coverage/.last_run.json`.
+Minimum coverage thresholds are intentionally omitted from `.simplecov` so
+individual suite runs do not fail before all suites merge; the CI `test` job
+uploads the merged `coverage/` report artifact and enforces the merged line
+coverage floor (`COVERAGE_MINIMUM_LINE=91.0`, `ENFORCE_COVERAGE=true`) against
+`coverage/.last_run.json` after all three suites finish. Branch coverage is also
+enabled; the enforced threshold applies to merged line coverage only.

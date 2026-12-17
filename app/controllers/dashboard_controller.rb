@@ -1,4 +1,6 @@
 class DashboardController < ApplicationController
+  skip_before_action :require_authentication, only: :index
+
   COST_RANGES = %w[3M 6M 1Y YTD MAX].freeze
 
   def index
@@ -9,18 +11,27 @@ class DashboardController < ApplicationController
     @scan_environments = @live_environments
 
     if @connected_environment
-      scans = @connected_environment.scans
-      @last_successful_scan = scans.where(status: "completed").order(completed_at: :desc).first
-      @latest_scan = scans.order(started_at: :desc, id: :desc).first if @scan_enabled || @connected_environment.connected_role?
-      @scan_running = @latest_scan&.status == "running"
-      if @latest_scan && !@scan_running && session[:pending_scan_id].to_s == @latest_scan.id.to_s
-        session.delete(:pending_scan_id)
-        @scan_popup = build_scan_popup(@latest_scan)
+      if @demo_mode
+        @demo_last_scanned_at = parse_demo_timestamp(session[:demo_last_scanned_at])
+        if flash[:demo_scan_popup].present?
+          popup = flash[:demo_scan_popup].with_indifferent_access
+          @scan_popup = { status: popup[:status], summary: popup[:summary], errors: Array(popup[:errors]) }
+        end
+      else
+        scans = @connected_environment.scans
+        @last_successful_scan = scans.where(status: "completed").order(completed_at: :desc).first
+        @latest_scan = scans.order(started_at: :desc, id: :desc).first if @scan_enabled || @connected_environment.connected_role?
+        @scan_running = @latest_scan&.status == "running"
+        if @latest_scan && !@scan_running && session[:pending_scan_id].to_s == @latest_scan.id.to_s
+          session.delete(:pending_scan_id)
+          @scan_popup = build_scan_popup(@latest_scan)
+        end
       end
     end
 
     @denied_types = permission_denied_types(@latest_scan)
     @cost_permission_denied = @denied_types.include?("cost")
+    @cost_unavailable = Array(@latest_scan&.error_details).any? { |detail| detail["resource_type"] == "cost" && detail["code"] == "cost_unavailable" }
 
     visible = if @connected_environment
       scope = @connected_environment.resources.where(provider: "aws", service: Resource::SERVICES)
@@ -34,6 +45,16 @@ class DashboardController < ApplicationController
     full_chart = build_cost_chart("MAX", environment: @connected_environment)
     @cost_chart = build_cost_chart(@cost_range, environment: @connected_environment)
     @cost_insights = build_cost_insights(full_chart)
+
+    @health_report = HealthEvaluator.new(
+      environment: @connected_environment,
+      resources: visible.to_a,
+      cost_insights: @cost_insights,
+      latest_scan: @latest_scan,
+      include_account_signals: true
+    ).call
+
+    @stack_cards = build_stack_cards(@connected_environment)
   end
 
   private
@@ -42,7 +63,9 @@ class DashboardController < ApplicationController
     return [] unless scan
 
     Array(scan.error_details).filter_map do |detail|
-      detail["resource_type"] if CloudProvider::Adapter.permission_denied_message?(detail["message"])
+      if detail["code"] == "cost_access_denied" || CloudProvider::Adapter.permission_denied_message?(detail["message"])
+        detail["resource_type"]
+      end
     end.uniq
   end
 
@@ -80,6 +103,15 @@ class DashboardController < ApplicationController
     end
   end
 
+  DATABASE_ENGINE_LABELS = {
+    "mysql" => "MySQL",
+    "postgres" => "PostgreSQL",
+    "postgresql" => "PostgreSQL",
+    "mariadb" => "MariaDB",
+    "aurora-mysql" => "Aurora MySQL",
+    "aurora-postgresql" => "Aurora PostgreSQL"
+  }.freeze
+
   def category_insight(key, resources)
     return nil if resources.empty?
 
@@ -94,7 +126,8 @@ class DashboardController < ApplicationController
       "#{resources.size} #{resources.one? ? 'bucket' : 'buckets'} · #{number_with_delimiter(objects)} objects"
     when "databases"
       engines = resources.map { |resource| resource.metadata.to_h["engine"].presence }.compact.uniq
-      engines.any? ? "#{resources.size} instances · #{engines.map(&:capitalize).join(', ')}" : "#{resources.size} instances"
+      labels = engines.map { |engine| DATABASE_ENGINE_LABELS.fetch(engine.to_s.downcase) { engine.to_s.capitalize } }.uniq.sort
+      labels.any? ? "#{resources.size} instances · #{labels.join(', ')}" : "#{resources.size} instances"
     when "ai"
       active = resources.count { |resource| resource.metadata.to_h["lifecycle_status"].to_s == "ACTIVE" }
       "#{active} active #{active == 1 ? 'model' : 'models'}"
@@ -199,5 +232,42 @@ class DashboardController < ApplicationController
     return if previous.nil? || previous <= 0
 
     ((current - previous) / previous) * 100.0
+  end
+
+  def parse_demo_timestamp(raw)
+    return nil if raw.blank?
+
+    Time.zone.parse(raw.to_s)
+  rescue ArgumentError
+    nil
+  end
+
+  def build_stack_cards(environment)
+    return [] unless environment
+
+    groups = if environment.demo?
+      DemoGroupStore.new(environment: environment, session: session).all
+    else
+      environment.resource_groups.includes(resource_group_memberships: :resource).order(:id).to_a
+    end
+
+    hidden_ids = environment.demo? ? demo_hidden_ids : nil
+    groups.map do |group|
+      member_resources = environment.demo? ? group.resources.to_a : group.resource_group_memberships.map(&:resource)
+      member_resources = member_resources.reject { |resource| environment.demo? ? hidden_ids.include?(resource.id) : resource.hidden? }
+      health = HealthEvaluator.new(
+        environment: environment,
+        resources: member_resources,
+        include_account_signals: false
+      ).call
+
+      {
+        group: group,
+        member_count: member_resources.size,
+        service_counts: member_resources.group_by(&:service).transform_values(&:size),
+        health: health,
+        cost_summary: ResourceGroup.member_cost_summary(member_resources)
+      }
+    end
   end
 end

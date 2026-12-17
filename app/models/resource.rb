@@ -28,6 +28,8 @@ class Resource < ApplicationRecord
   }.freeze
 
   belongs_to :environment
+  has_many :resource_group_memberships, dependent: :destroy
+  has_many :resource_groups, through: :resource_group_memberships
 
   scope :visible, -> { where(hidden: false) }
   scope :hidden, -> { where(hidden: true) }

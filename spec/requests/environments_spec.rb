@@ -106,8 +106,13 @@ RSpec.describe "Connected AWS accounts", type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.body).not_to include("Test Connection")
     doc = Nokogiri::HTML(response.body)
+    expect(doc.at_css("h2.health-panel-title")&.text).to eq("Cloud Accounts")
     disconnect_button = doc.at_css("button.cost-chart-range--danger")
     expect(disconnect_button&.text).to eq("Disconnect")
+    disconnect_form = disconnect_button&.ancestors("form")&.first
+    expect(disconnect_form["data-controller"]).to eq("confirm")
+    expect(disconnect_form["data-action"]).to eq("submit->confirm#submit")
+    expect(disconnect_form["data-confirm-message-value"]).to include("Live Account")
   end
 
   it "isolates environments across workspaces" do
@@ -205,8 +210,8 @@ RSpec.describe "Connected AWS accounts", type: :request do
 
     get new_environment_path
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Read-Only IAM Role Setup", sandbox_arn)
-    expect(response.body).not_to include("hidden-sandbox-external-id", "IAM user", "access keys")
+    expect(response.body).to include("Read-Only IAM Role Setup", sandbox_arn, "IAM user and role access to Billing information", "Cost Explorer")
+    expect(response.body).not_to include("hidden-sandbox-external-id", "create an IAM user", "access keys")
   ensure
     prev_arn.nil? ? ENV.delete("SANDBOX_DEMO_ROLE_ARN") : ENV["SANDBOX_DEMO_ROLE_ARN"] = prev_arn
     prev_ext.nil? ? ENV.delete("SANDBOX_DEMO_EXTERNAL_ID") : ENV["SANDBOX_DEMO_EXTERNAL_ID"] = prev_ext

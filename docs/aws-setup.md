@@ -13,7 +13,9 @@ Cross-account connections use two separate IAM identities:
    - To let evaluators without an AWS account connect to a pre-created read-only sandbox role (`SANDBOX_DEMO_ROLE_ARN`), also set `SANDBOX_DEMO_ROLE_ARN` and `SANDBOX_DEMO_EXTERNAL_ID` on the server matching that sandbox role's trust policy `sts:ExternalId`.
 2. **External setup (Customer or tester read-only IAM role):**
    - End users never create an IAM user or access keys.
-   - Using the instructions on `/environments/new`, they create one IAM role (`CloudInfraExplorerReadOnly`, or deploy `config/aws/cloudformation-readonly-role.yaml`) trusting `Another AWS account` with the server's Account ID and their workspace External ID, attach `ReadOnlyAccess` or `config/aws/read-only-policy.json`, enable Cost Explorer in AWS Billing, and submit the Role ARN.
+   - Using the instructions on `/environments/new`, they create one IAM role (`CloudInfraExplorerReadOnly`, or deploy `config/aws/cloudformation-readonly-role.yaml`) trusting `Another AWS account` with the server's Account ID and their workspace External ID, and attach `ReadOnlyAccess` or `config/aws/read-only-policy.json`.
+   - To enable monthly spend sync (even when using AWS-managed `ReadOnlyAccess`), the AWS account root user must also turn on **IAM user and role access to Billing information** (*Activate IAM Access*) in **AWS Billing and Cost Management -> Account settings** and open **Cost Explorer** once to initialize it. Note that Cost Explorer requests target `us-east-1`, so region-restricting SCPs must permit `ce:GetCostAndUsage` (and `us-east-1` if applicable).
+   - Submit the Role ARN on `/environments/new`.
 
 ---
 

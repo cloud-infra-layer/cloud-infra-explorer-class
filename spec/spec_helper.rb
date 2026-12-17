@@ -1,3 +1,8 @@
+require "simplecov"
+SimpleCov.start "rails" do
+  command_name "RSpec"
+end
+
 RSpec.configure do |config|
   config.disable_monkey_patching!
   config.order = :random

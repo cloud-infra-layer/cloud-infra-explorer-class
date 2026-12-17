@@ -2,34 +2,38 @@
   <div class="navigation-container">
     <%= link_to "Cloud Infrastructure Explorer", root_path, class: "brand" %>
 
-    <% if user_signed_in? %>
-      <% selected_env = current_environment %>
-      <% nav_query = (selected_env && !selected_env.demo? && (params[:environment_id].present? || multiple_live_environments?)) ? { environment_id: selected_env.id } : {} %>
-      <nav class="primary-navigation" aria-label="Primary navigation">
-        <%= link_to "Overview",
-            root_path(nav_query),
-            aria: {
-              current: %w[home dashboard].include?(controller_name) ? "page" : nil
-            } %>
+    <% selected_env = current_environment %>
+    <% nav_query = (selected_env && !selected_env.demo? && (params[:environment_id].present? || multiple_live_environments?)) ? { environment_id: selected_env.id } : {} %>
+    <nav class="primary-navigation" aria-label="Primary navigation">
+      <%= link_to "Overview",
+          root_path(nav_query),
+          aria: {
+            current: %w[home dashboard].include?(controller_name) ? "page" : nil
+          } %>
 
-        <%= link_to "Inventory",
-            resources_path(nav_query),
-            aria: {
-              current: controller_name == "resources" ? "page" : nil
-            } %>
+      <%= link_to "Inventory",
+          resources_path(nav_query),
+          aria: {
+            current: controller_name == "resources" ? "page" : nil
+          } %>
 
+      <% if user_signed_in? %>
         <%= link_to "Cloud Accounts",
             environments_path,
             aria: {
               current: controller_name == "environments" ? "page" : nil
             } %>
-      </nav>
+      <% end %>
+    </nav>
 
-      <div class="user-session-nav">
+    <div class="user-session-nav">
+      <% if user_signed_in? %>
         <span class="user-session-name"><%= current_user.name %></span>
         <%= button_to "Sign out", logout_path, method: :delete, class: "sign-out-button",
               form: { data: { turbo: false } } %>
-      </div>
-    <% end %>
+      <% elsif controller_name != "sessions" %>
+        <%= link_to "Sign in", login_path, class: "sign-out-button sign-in-link" %>
+      <% end %>
+    </div>
   </div>
 </header>

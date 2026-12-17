@@ -15,6 +15,25 @@ Given("a Sample Environment exists") do
   end
 end
 
+Given("a Sample Environment exists with a demo resource {string}") do |name|
+  env = Environment.find_or_create_by!(name: "Sample Environment", provider: "aws", region: "us-east-1") do |item|
+    item.demo = true
+    item.enabled_regions = [ "us-east-1" ]
+  end
+  env.resources.find_or_create_by!(provider: "aws", service: "ec2", resource_id: "i-demo-guest-1", region: "us-east-1") do |res|
+    res.name = name
+    res.metadata = { state: "running" }
+  end
+end
+
+Then("I should see a {string} link") do |label|
+  expect(page).to have_link(label)
+end
+
+When("I visit the cloud accounts page") do
+  visit environments_path
+end
+
 Then("I should be on the login page") do
   expect(page).to have_current_path(login_path)
   expect(page).to have_button("Continue with Google")
@@ -68,6 +87,35 @@ Given("AWS discovery finds resources across regions with partial RDS permission 
   CloudProvider::Adapter.define_singleton_method(:new) { adapter }
 end
 
+Given("AWS discovery succeeds while Cost Explorer denies access") do
+  adapter = Object.new
+  adapter.define_singleton_method(:list_resources) do |_options|
+    {
+      resources: [
+        {
+          provider: "aws", service: "ec2", resource_id: "i-billing-1", name: "billing-check-web",
+          region: "us-east-1", metadata: { state: "running" }, console_url: nil
+        }
+      ],
+      errors: []
+    }
+  end
+  adapter.define_singleton_method(:list_costs) do |_options|
+    {
+      costs: [],
+      errors: [
+        {
+          resource_type: "cost",
+          code: "cost_access_denied",
+          message: "AWS denied read access to Cost Explorer. Activate IAM user and role access to Billing information in AWS Billing Account Settings."
+        }
+      ]
+    }
+  end
+
+  CloudProvider::Adapter.define_singleton_method(:new) { adapter }
+end
+
 When("I visit the new AWS account page") do
   visit new_environment_path
 end
@@ -81,5 +129,5 @@ When("I connect the AWS account {string} with role {string}") do |name, role_arn
 end
 
 When("I filter inventory by region {string}") do |region|
-  within(".inventory-regions") { click_link region }
+  find(".inventory-regions a", text: region, visible: :all).click
 end

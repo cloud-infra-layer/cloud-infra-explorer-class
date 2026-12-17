@@ -7,6 +7,7 @@
         <th scope="col">Provider</th>
         <th scope="col">Service</th>
         <th scope="col">Region</th>
+        <th scope="col">Health</th>
         <th scope="col">Metadata</th>
         <% if personalization_enabled %>
           <th scope="col">Actions</th>
@@ -17,34 +18,66 @@
       <% resources.each do |resource| %>
         <% pinned = resource_pinned?(resource)
            hidden = resource_hidden?(resource)
+           health = local_assigns[:health_by_resource_id]&.dig(resource.id) || { severity: "healthy", label: "Healthy", reason: nil }
+           summary_text = resource_inline_summary(resource)
+           console_href = safe_console_url(resource)
            row_classes = [ "resource-row" ]
            row_classes << "resource-row--pinned" if pinned
            row_classes << "resource-row--hidden" if hidden
            entries = resource_metadata_entries(resource) %>
         <tr class="<%= row_classes.join(" ") %>">
           <th scope="row"><%= resource.name %></th>
-          <td><%= category_label(resource.service) %></td>
-          <td><%= provider_label(resource.provider) %></td>
-          <td><%= service_label(resource.service) %></td>
-          <td><%= resource.region.presence || "Unknown" %></td>
+          <td class="resource-category-cell"><%= category_label(resource.service) %></td>
+          <td class="resource-provider-cell"><%= provider_label(resource.provider) %></td>
+          <td class="resource-service-cell"><%= service_label(resource.service) %></td>
+          <td class="resource-region-cell"><%= resource.region.presence || "Unknown" %></td>
+          <td class="resource-health-cell">
+            <% if health[:severity] == "healthy" %>
+              <span class="health-pill health-pill--healthy"><%= health[:label] %></span>
+            <% else %>
+              <details class="resource-health-details">
+                <summary class="health-pill health-pill--<%= health[:severity] %>" aria-label="<%= health[:label] %> details for <%= resource.name %>">
+                  <span><%= health[:label] %></span>
+                  <span class="health-details-caret" aria-hidden="true">▸</span>
+                </summary>
+                <p class="health-details-body"><%= health[:reason] %></p>
+              </details>
+            <% end %>
+          </td>
           <td class="resource-details-cell">
-            <details class="resource-details">
-              <summary class="resource-details-summary" aria-label="Toggle metadata for <%= resource.name %>">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
-                  <path d="M12 10.5v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                  <circle cx="12" cy="7.5" r="1.2" fill="currentColor"/>
-                </svg>
-              </summary>
-              <dl class="resource-details-list">
-                <% entries.each do |label, value| %>
-                  <div>
-                    <dt><%= label %></dt>
-                    <dd class="<%= 'resource-identifier' if label == 'Resource ID' %>"><%= value %></dd>
-                  </div>
+            <div class="resource-metadata-row">
+              <% if summary_text.present? %>
+                <span class="resource-inline-summary"><%= summary_text %></span>
+              <% end %>
+              <% if console_href %>
+                <% if local_assigns[:demo_mode] %>
+                  <%= button_to "AWS Console", demo_console_path,
+                        method: :post,
+                        params: listing_filters,
+                        class: "console-link console-link--button",
+                        form: { class: "console-link-form", data: { turbo: false } } %>
+                <% else %>
+                  <%= link_to "AWS Console", console_href, target: "_blank", rel: "noopener noreferrer", class: "console-link" %>
                 <% end %>
-              </dl>
-            </details>
+              <% end %>
+              <details class="resource-details">
+                <summary class="resource-details-summary" aria-label="Toggle metadata for <%= resource.name %>">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                    <path d="M12 10.5v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    <circle cx="12" cy="7.5" r="1.2" fill="currentColor"/>
+                  </svg>
+                </summary>
+                <dl class="resource-details-list">
+                  <% entries.each do |label, value| %>
+                    <div>
+                      <dt><%= label %></dt>
+                      <dd class="<%= 'resource-identifier' if label == 'Resource ID' %>"><%= value %></dd>
+                    </div>
+                  <% end %>
+                </dl>
+              </details>
+            </div>
           </td>
           <% if personalization_enabled %>
             <td>

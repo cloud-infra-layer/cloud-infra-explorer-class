@@ -16,11 +16,10 @@ When("I filter by {string}") do |category|
   }
 
   if category == "All categories"
-    query = find_field("Search resources").value
-    visit resources_path(q: query.presence)
+    find(".inventory-categories a", text: "All categories", visible: :all).click
   else
     key = mapping.fetch(category)
-    within(".inventory-categories") { click_link category }
+    find(".inventory-categories a", text: category, visible: :all).click
     expect(page).to have_current_path(%r{/resources\?.*category=#{key}}, ignore_query: false)
   end
 end
@@ -43,11 +42,11 @@ Then("the search query should be empty") do
 end
 
 Then("the Compute category filter should be active") do
-  expect(page).to have_css(".inventory-category.is-active", text: "Compute")
+  expect(page).to have_css(".filter-token", text: "Compute")
 end
 
 When("I add the Storage category filter") do
-  within(".inventory-categories") { click_link "Storage" }
+  find(".inventory-categories a", text: "Storage", visible: :all).click
 end
 
 Then("the inventory table should use a Metadata column") do
